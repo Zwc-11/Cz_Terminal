@@ -1,0 +1,38 @@
+﻿.help-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.help-title {
+  font-weight: 600;
+  color: var(--accent-blue);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.help-list {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  padding-left: 0;
+  color: var(--text-secondary);
+}
+
+.help-list li {
+  padding: 6px 8px;
+  border: 1px solid rgba(139, 146, 182, 0.2);
+  border-radius: 6px;
+  background: rgba(10, 14, 27, 0.5);
+}
+
+.help-note {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.help-key {
+  color: var(--accent-gold);
+}

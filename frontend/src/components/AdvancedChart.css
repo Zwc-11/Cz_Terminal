@@ -1,0 +1,40 @@
+.advanced-chart-card {
+    min-height: 520px;
+}
+
+.advanced-chart-container {
+    position: relative;
+    height: 460px;
+}
+
+.volume-indicators {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.volume-stat {
+    font-size: 11px;
+}
+
+.buy-indicator {
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(0, 255, 136, 0.15);
+    color: var(--accent-green);
+    border: 1px solid var(--accent-green);
+    font-weight: 600;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+}
+
+.sell-indicator {
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: rgba(255, 51, 102, 0.15);
+    color: var(--accent-red);
+    border: 1px solid var(--accent-red);
+    font-weight: 600;
+    font-size: 10px;
+    letter-spacing: 0.5px;
+}

@@ -1,0 +1,28 @@
+.info-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: calc(var(--function-bar-height, 36px) + 16px) 16px 24px;
+  min-height: 100vh;
+}
+
+.info-nav {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.info-nav__button {
+  padding: 6px 12px;
+  border: 1px solid rgba(139, 146, 182, 0.3);
+  background: rgba(10, 14, 27, 0.6);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-decoration: none;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.info-nav__button:hover {
+  background: var(--bg-hover);
+}

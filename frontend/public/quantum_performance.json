@@ -1,0 +1,412 @@
+{
+  "totalTrades": 400,
+  "wins": 73,
+  "losses": 327,
+  "winRate": 0.1825,
+  "netPnl": 11.037257125223025,
+  "sharpe": 9.703807476508384,
+  "sortino": 9.206827898315623,
+  "drawdown": 0.00071509875820634,
+  "recentTrades": [
+    {
+      "entry": 87843.64,
+      "exit": 87843.63,
+      "entry_time": "21:09:10",
+      "exit_time": "21:09:11",
+      "pnl": -0.0005697457132876399,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87910.0,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87910.0,
+      "exit": 87935.76,
+      "entry_time": "21:10:05",
+      "exit_time": "21:10:06",
+      "pnl": 1.4665569888544392,
+      "reason": "TARGET"
+    },
+    {
+      "entry": 87956.73,
+      "exit": 87956.73,
+      "entry_time": "21:10:08",
+      "exit_time": "21:10:08",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87956.73,
+      "exit": 87956.73,
+      "entry_time": "21:10:08",
+      "exit_time": "21:10:08",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87956.73,
+      "exit": 87956.73,
+      "entry_time": "21:10:08",
+      "exit_time": "21:10:08",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87956.73,
+      "exit": 87967.05,
+      "entry_time": "21:10:08",
+      "exit_time": "21:10:11",
+      "pnl": 0.5873075891452166,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87967.55,
+      "exit": 87967.05,
+      "entry_time": "21:10:09",
+      "exit_time": "21:10:11",
+      "pnl": -0.014225662557391118,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87962.34,
+      "exit": 87962.33,
+      "entry_time": "21:14:11",
+      "exit_time": "21:14:12",
+      "pnl": -0.0005690927807903468,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 88038.02,
+      "exit": 88038.02,
+      "entry_time": "21:17:57",
+      "exit_time": "21:17:57",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 88038.02,
+      "exit": 88038.02,
+      "entry_time": "21:17:57",
+      "exit_time": "21:17:57",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 88038.02,
+      "exit": 88038.02,
+      "entry_time": "21:17:57",
+      "exit_time": "21:17:57",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 88038.02,
+      "exit": 88030.0,
+      "entry_time": "21:17:57",
+      "exit_time": "21:17:59",
+      "pnl": -0.4560200393498374,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87982.19,
+      "exit": 87982.2,
+      "entry_time": "21:18:32",
+      "exit_time": "21:18:37",
+      "pnl": 0.0005689384377652625,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87975.98,
+      "exit": 87975.98,
+      "entry_time": "21:19:41",
+      "exit_time": "21:19:42",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87987.8,
+      "exit": 87987.8,
+      "entry_time": "21:19:44",
+      "exit_time": "21:19:44",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87987.8,
+      "exit": 87993.68,
+      "entry_time": "21:19:44",
+      "exit_time": "21:19:59",
+      "pnl": 0.3345144909766048,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87976.0,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:16",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87976.0,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:16",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87976.0,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:16",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87976.0,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:16",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87976.0,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:16",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87976.0,
+      "exit": 87955.13,
+      "entry_time": "21:20:16",
+      "exit_time": "21:20:19",
+      "pnl": -1.1874978089059829,
+      "reason": "TARGET"
+    },
+    {
+      "entry": 87955.13,
+      "exit": 87955.13,
+      "entry_time": "21:20:19",
+      "exit_time": "21:20:21",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87934.11,
+      "exit": 87934.11,
+      "entry_time": "21:20:23",
+      "exit_time": "21:20:24",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87900.0,
+      "exit": 87900.0,
+      "entry_time": "21:21:05",
+      "exit_time": "21:21:05",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87900.0,
+      "exit": 87893.56,
+      "entry_time": "21:21:05",
+      "exit_time": "21:21:08",
+      "pnl": -0.3667077231918878,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87897.19,
+      "exit": 87897.19,
+      "entry_time": "21:22:27",
+      "exit_time": "21:22:27",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87897.19,
+      "exit": 87898.55,
+      "entry_time": "21:22:27",
+      "exit_time": "21:22:28",
+      "pnl": 0.07744102130895951,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87898.55,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:28",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87898.55,
+      "exit": 87919.99,
+      "entry_time": "21:22:28",
+      "exit_time": "21:22:29",
+      "pnl": 1.2208254795518338,
+      "reason": "TARGET"
+    },
+    {
+      "entry": 87919.99,
+      "exit": 87920.0,
+      "entry_time": "21:22:29",
+      "exit_time": "21:22:30",
+      "pnl": 0.0005693454406871199,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87793.19,
+      "exit": 87793.19,
+      "entry_time": "21:26:36",
+      "exit_time": "21:26:36",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87793.19,
+      "exit": 87793.19,
+      "entry_time": "21:26:36",
+      "exit_time": "21:26:36",
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    },
+    {
+      "entry": 87793.19,
+      "exit": 87787.36,
+      "entry_time": "21:26:36",
+      "exit_time": "21:26:41",
+      "pnl": -0.3324078162931917,
+      "reason": "TIMEOUT"
+    }
+  ]
+}

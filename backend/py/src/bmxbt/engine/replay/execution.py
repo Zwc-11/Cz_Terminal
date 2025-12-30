@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from bmxbt.engine.replay.market_state import MarketState
+from bmxbt.engine.replay.models import Fill, FillModel, Order, OrderStatus, OrderType, ReplayConfig
+from bmxbt.execution.model import fill_market_order
+
+
+@dataclass
+class ExecutionReport:
+    fills: List[Fill]
+    updated_orders: List[Order]
+
+
+class ExecutionEngine:
+    def __init__(self, config: ReplayConfig, market: MarketState):
+        self.config = config
+        self.market = market
+        self.orders: Dict[str, Order] = {}
+        self.pending_orders: List[Order] = []
+        self._order_counter = 0
+        self._rng = random.Random(config.seed)
+
+    def _next_order_id(self) -> str:
+        self._order_counter += 1
+        return f"RPL-{self._order_counter:08d}"
+
+    def place_order(
+        self, side: int, qty: float, order_type: OrderType, price: Optional[float], ts: int
+    ) -> Order:
+        order_id = self._next_order_id()
+        arrival_ts = ts + max(self.config.latency_ms, 0)
+        order = Order(
+            order_id=order_id,
+            side=side,
+            qty=qty,
+            order_type=order_type,
+            price=price,
+            status=OrderStatus.PENDING,
+            placed_ts=ts,
+            arrival_ts=arrival_ts,
+            last_update_ts=ts,
+        )
+        self.orders[order_id] = order
+        self.pending_orders.append(order)
+        return order
+
+    def cancel_order(self, order_id: str, ts: int) -> bool:
+        order = self.orders.get(order_id)
+        if not order:
+            return False
+        if order.status in {OrderStatus.FILLED, OrderStatus.CANCELLED}:
+            return False
+        order.status = OrderStatus.CANCELLED
+        order.last_update_ts = ts
+        return True
+
+    def replace_order(
+        self, order_id: str, qty: Optional[float], price: Optional[float], ts: int
+    ) -> Optional[Order]:
+        order = self.orders.get(order_id)
+        if not order:
+            return None
+        if order.status in {OrderStatus.FILLED, OrderStatus.CANCELLED}:
+            return None
+        if qty is not None:
+            order.qty = qty
+        if price is not None:
+            order.price = price
+        order.last_update_ts = ts
+        order.queue_qty = self._estimate_queue(order)
+        order.cum_volume = 0.0
+        return order
+
+    def _activate_pending(self, ts: int) -> List[Order]:
+        ready = [order for order in self.pending_orders if order.arrival_ts <= ts]
+        if not ready:
+            return []
+        self.pending_orders = [
+            order for order in self.pending_orders if order.arrival_ts > ts
+        ]
+        for order in ready:
+            if order.status == OrderStatus.PENDING:
+                order.status = OrderStatus.OPEN
+                order.queue_qty = self._estimate_queue(order)
+        return ready
+
+    def _estimate_queue(self, order: Order) -> float:
+        if order.price is None:
+            return 0.0
+        if order.side > 0:
+            for level in self.market.book.bids:
+                if level.price == order.price:
+                    return level.qty
+        else:
+            for level in self.market.book.asks:
+                if level.price == order.price:
+                    return level.qty
+        return 0.0
+
+    def _fee_bps(self, liquidity: str) -> float:
+        if liquidity == "maker" and self.config.maker_fee_bps is not None:
+            return self.config.maker_fee_bps
+        if liquidity == "taker" and self.config.taker_fee_bps is not None:
+            return self.config.taker_fee_bps
+        return self.config.fees_bps
+
+    def _compute_fee(self, price: float, qty: float, liquidity: str) -> float:
+        return price * qty * self._fee_bps(liquidity) / 10_000.0
+
+    def _book_arrays(self) -> Tuple[List[float], List[float], List[float], List[float]]:
+        bid_px = [level.price for level in self.market.book.bids]
+        bid_qty = [level.qty for level in self.market.book.bids]
+        ask_px = [level.price for level in self.market.book.asks]
+        ask_qty = [level.qty for level in self.market.book.asks]
+        return bid_px, bid_qty, ask_px, ask_qty
+
+    def _fill_market_order(self, order: Order, ts: int) -> List[Fill]:
+        bid_px, bid_qty, ask_px, ask_qty = self._book_arrays()
+        fill_px, filled_qty, _ = fill_market_order(
+            bid_px, bid_qty, ask_px, ask_qty, order.side, order.remaining, use_rust=True
+        )
+        if filled_qty <= 0:
+            # Fallback to last trade price.
+            fill_px = self.market.last_price
+            if fill_px <= 0:
+                return []
+            filled_qty = order.remaining
+        liquidity = "taker"
+        fee = self._compute_fee(fill_px, filled_qty, liquidity)
+        order.filled_qty += filled_qty
+        order.avg_fill_price = fill_px
+        order.status = OrderStatus.FILLED
+        order.last_update_ts = ts
+        return [
+            Fill(
+                order_id=order.order_id,
+                ts=ts,
+                side=order.side,
+                qty=filled_qty,
+                price=fill_px,
+                fee=fee,
+                liquidity=liquidity,
+            )
+        ]
+
+    def _trade_crosses(self, order: Order, trade_price: float, trade_side: int) -> bool:
+        if order.price is None:
+            return False
+        if order.side > 0:
+            return trade_price <= order.price and trade_side < 0
+        return trade_price >= order.price and trade_side > 0
+
+    def _fill_limit_order(
+        self, order: Order, trade_price: float, trade_qty: float, trade_side: int, ts: int
+    ) -> List[Fill]:
+        if order.price is None or order.remaining <= 0:
+            return []
+        if not self._trade_crosses(order, trade_price, trade_side):
+            return []
+
+        order.cum_volume += trade_qty
+        model = self.config.fill_model
+        queue_target = self.config.queue_alpha * order.queue_qty + order.remaining
+
+        if model == FillModel.OPTIMISTIC:
+            fill_qty = min(order.remaining, trade_qty)
+            return self._apply_limit_fill(order, fill_qty, ts)
+
+        if model == FillModel.CONSERVATIVE:
+            if order.cum_volume < queue_target:
+                return []
+            fill_qty = order.remaining
+            return self._apply_limit_fill(order, fill_qty, ts)
+
+        if model == FillModel.PROBABILISTIC:
+            denom = max(queue_target, 1e-9)
+            ratio = min(order.cum_volume / denom, 1.0)
+            if self.config.deterministic and self._rng.random() > ratio:
+                return []
+            fill_qty = min(order.remaining, trade_qty * ratio)
+            if fill_qty <= 0:
+                return []
+            return self._apply_limit_fill(order, fill_qty, ts)
+
+        return []
+
+    def _apply_limit_fill(self, order: Order, qty: float, ts: int) -> List[Fill]:
+        if qty <= 0:
+            return []
+        order.filled_qty += qty
+        order.last_update_ts = ts
+        if order.filled_qty >= order.qty:
+            order.status = OrderStatus.FILLED
+        else:
+            order.status = OrderStatus.PARTIAL
+        liquidity = "maker"
+        fee = self._compute_fee(order.price or 0.0, qty, liquidity)
+        return [
+            Fill(
+                order_id=order.order_id,
+                ts=ts,
+                side=order.side,
+                qty=qty,
+                price=order.price or 0.0,
+                fee=fee,
+                liquidity=liquidity,
+            )
+        ]
+
+    def on_snapshot(self, ts: int) -> ExecutionReport:
+        activated = self._activate_pending(ts)
+        fills: List[Fill] = []
+        for order in activated:
+            if order.order_type == OrderType.MARKET and order.remaining > 0:
+                fills.extend(self._fill_market_order(order, ts))
+        return ExecutionReport(fills=fills, updated_orders=activated)
+
+    def on_trade(self, trade_price: float, trade_qty: float, trade_side: int, ts: int) -> ExecutionReport:
+        activated = self._activate_pending(ts)
+        fills: List[Fill] = []
+        for order in activated:
+            if order.order_type == OrderType.MARKET and order.remaining > 0:
+                fills.extend(self._fill_market_order(order, ts))
+        for order in self.orders.values():
+            if order.status in {OrderStatus.OPEN, OrderStatus.PARTIAL} and order.order_type == OrderType.LIMIT:
+                fills.extend(self._fill_limit_order(order, trade_price, trade_qty, trade_side, ts))
+        return ExecutionReport(fills=fills, updated_orders=activated)
+
+    def active_orders(self) -> Iterable[Order]:
+        return [order for order in self.orders.values() if order.status in {OrderStatus.OPEN, OrderStatus.PARTIAL}]

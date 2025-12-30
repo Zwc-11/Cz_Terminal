@@ -1,0 +1,46 @@
+﻿.settings-panel {
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.settings-field {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-field span {
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.settings-field input,
+.settings-field select {
+  background: var(--bg-secondary);
+  border: 1px solid rgba(139, 146, 182, 0.3);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-actions button {
+  background: var(--accent-blue);
+  border: none;
+  color: #001018;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.settings-status {
+  color: var(--text-secondary);
+}

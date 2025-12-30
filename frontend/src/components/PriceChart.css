@@ -1,0 +1,32 @@
+.chart-container {
+    position: relative;
+    height: 400px;
+}
+
+.chart-card {
+    min-height: 480px;
+}
+
+.chart-info {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    font-size: 11px;
+}
+
+.chart-info-badge {
+    font-size: 10px;
+    color: var(--accent-gold);
+    background: rgba(255, 215, 0, 0.1);
+    padding: 4px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--accent-gold);
+    letter-spacing: 0.5px;
+}
+
+.buy-indicator,
+.sell-indicator {
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.3);
+}

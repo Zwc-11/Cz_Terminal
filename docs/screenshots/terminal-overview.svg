@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <rect width="1200" height="700" fill="#0b0f14" />
+  <rect x="40" y="40" width="1120" height="620" rx="18" fill="#121821" />
+  <rect x="80" y="90" width="720" height="360" rx="12" fill="#1a2330" />
+  <rect x="820" y="90" width="300" height="360" rx="12" fill="#1b2a3d" />
+  <rect x="80" y="470" width="1040" height="150" rx="12" fill="#17202b" />
+  <text x="90" y="115" fill="#9fd7ff" font-family="Arial" font-size="18">Chart</text>
+  <text x="830" y="115" fill="#9fd7ff" font-family="Arial" font-size="18">Controls</text>
+  <text x="90" y="495" fill="#9fd7ff" font-family="Arial" font-size="18">Optimization + Results</text>
+  <text x="80" y="70" fill="#f4c36f" font-family="Arial" font-size="22">Cz Terminal</text>
+</svg>

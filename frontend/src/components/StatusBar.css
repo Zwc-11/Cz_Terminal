@@ -1,0 +1,61 @@
+﻿.status-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--bottom-bar-height);
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.4fr;
+  align-items: center;
+  padding: 0 12px;
+  background: rgba(12, 16, 35, 0.98);
+  border-top: 1px solid var(--border-color);
+  font-size: 11px;
+  z-index: 1000;
+  overflow-x: auto;
+}
+
+.status-segment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.status-center {
+  justify-content: center;
+}
+
+.status-right {
+  justify-content: flex-end;
+}
+
+.status-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status-indicator--ok {
+  background: var(--accent-green);
+  box-shadow: 0 0 8px rgba(0, 255, 136, 0.6);
+}
+
+.status-indicator--warn {
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
+}
+
+.status-indicator--down {
+  background: var(--accent-red);
+  box-shadow: 0 0 8px rgba(255, 51, 102, 0.6);
+}
+
+.status-text {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.status-dim {
+  color: var(--text-secondary);
+}

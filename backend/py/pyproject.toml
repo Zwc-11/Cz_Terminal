@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools==69.5.1", "wheel==0.43.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bmxbt"
+version = "0.1.0"
+description = "Binance USDT-M microstructure backtesting pipeline"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "click==8.1.7",
+    "duckdb==1.4.3",
+    "matplotlib==3.10.8",
+    "numpy==2.3.5",
+    "polars==0.20.31",
+    "pyarrow==22.0.0",
+    "pydantic==2.12.2",
+    "python-dotenv==1.0.1",
+    "pyyaml==6.0.3",
+    "typer==0.12.3",
+    "fastapi==0.115.6",
+    "uvicorn==0.30.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "maturin==1.6.0",
+    "pytest==8.2.2",
+    "httpx==0.27.2",
+    "ruff==0.8.1",
+    "black==24.10.0",
+]
+
+[project.scripts]
+bmxbt = "bmxbt.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bmxbt"]

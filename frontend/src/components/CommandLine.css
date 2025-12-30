@@ -1,0 +1,29 @@
+﻿.command-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 6px 10px;
+  background: rgba(10, 14, 27, 0.6);
+  border: 1px solid rgba(139, 146, 182, 0.2);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.command-prompt {
+  color: var(--accent-gold);
+  font-weight: 600;
+}
+
+.command-line input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.command-line input::placeholder {
+  color: var(--text-muted);
+}

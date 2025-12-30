@@ -1,0 +1,37 @@
+{
+  "totalTrades": 2,
+  "wins": 1,
+  "losses": 1,
+  "winRate": 0.5,
+  "netPnl": -0.029624962005388653,
+  "recentTrades": [
+    {
+      "entry_price": 87421.48,
+      "exit_price": 87448.07,
+      "entry_time": "22:37:01",
+      "exit_time": "22:37:05",
+      "duration_seconds": 3.585688,
+      "gross_pnl": 0.030415865757490106,
+      "fees": 0.0,
+      "net_pnl": 0.030415865757490106,
+      "reason": "PROFIT",
+      "entry": 87421.48,
+      "exit": 87448.07,
+      "pnl": 0.030415865757490106
+    },
+    {
+      "entry_price": 87440.5,
+      "exit_price": 87388.0,
+      "entry_time": "22:37:54",
+      "exit_time": "22:40:10",
+      "duration_seconds": 135.265692,
+      "gross_pnl": -0.06004082776287876,
+      "fees": 0.0,
+      "net_pnl": -0.06004082776287876,
+      "reason": "STOP_LOSS",
+      "entry": 87440.5,
+      "exit": 87388.0,
+      "pnl": -0.06004082776287876
+    }
+  ]
+}

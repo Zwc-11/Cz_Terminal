@@ -1,0 +1,23 @@
+{
+  "totalTrades": 1,
+  "wins": 0,
+  "losses": 1,
+  "winRate": 0.0,
+  "netPnl": 0.0,
+  "balance": 10000.0,
+  "activePositions": 0,
+  "sharpe": 0,
+  "sortino": 0,
+  "drawdown": 0,
+  "recentTrades": [
+    {
+      "entry": 87294.35,
+      "exit": 87294.35,
+      "entry_time": "23:47:22",
+      "exit_time": "23:47:35",
+      "duration_seconds": 13.0,
+      "pnl": 0.0,
+      "reason": "TIMEOUT"
+    }
+  ]
+}

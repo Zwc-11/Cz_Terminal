@@ -1,0 +1,91 @@
+/* Virtualized Table Styles */
+
+.virt-table {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--bg-tertiary, #151b26);
+    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+    border-radius: var(--radius-md, 6px);
+    overflow: hidden;
+}
+
+.virt-table__header {
+    display: flex;
+    flex-shrink: 0;
+    background: var(--bg-secondary, #0d1117);
+    border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.15));
+}
+
+.virt-table__header-cell {
+    padding: 8px 6px;
+    font-size: var(--text-2xs, 9px);
+    font-weight: var(--weight-medium, 500);
+    text-transform: uppercase;
+    color: var(--text-muted, #64748b);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.15s, background 0.15s;
+}
+
+.virt-table__header-cell:hover {
+    color: var(--text-secondary, #94a3b8);
+    background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+}
+
+.virt-table__header-cell.sorted {
+    color: var(--accent-primary, #3b82f6);
+}
+
+.virt-table__header-cell .sort-icon {
+    margin-left: 4px;
+    opacity: 0.7;
+}
+
+.virt-table__body {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.virt-table__row {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    transition: background 0.1s ease;
+    border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.05));
+}
+
+.virt-table__row:hover {
+    background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+}
+
+.virt-table__row--best {
+    background: rgba(34, 197, 94, 0.12);
+}
+
+.virt-table__row--best:hover {
+    background: rgba(34, 197, 94, 0.18);
+}
+
+.virt-table__cell {
+    padding: 4px 6px;
+    font-size: var(--text-2xs, 10px);
+    font-family: var(--font-mono);
+    color: var(--text-primary, #f0f4fc);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.virt-table__empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    font-size: var(--text-xs, 11px);
+    color: var(--text-muted, #64748b);
+    min-height: 100px;
+}

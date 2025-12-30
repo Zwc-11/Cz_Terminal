@@ -1,0 +1,65 @@
+﻿.strategy-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.strategy-editor__header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+
+.strategy-editor__tabs,
+.strategy-editor__templates,
+.strategy-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.strategy-editor__tabs button,
+.strategy-editor__templates button {
+  border: 1px solid rgba(139, 146, 182, 0.2);
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.strategy-editor__tabs button.active,
+.strategy-editor__templates button.active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.strategy-editor__actions button {
+  border: none;
+  background: var(--accent-blue);
+  color: white;
+  font-size: 11px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.strategy-editor__actions .ghost {
+  background: transparent;
+  border: 1px solid rgba(139, 146, 182, 0.3);
+  color: var(--text-secondary);
+}
+
+.strategy-editor__actions .status-text {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.strategy-editor__actions .status-text--error {
+  color: var(--color-danger, #ef4444);
+}
+
+.strategy-editor__body {
+  border: 1px solid rgba(139, 146, 182, 0.2);
+}

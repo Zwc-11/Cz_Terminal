@@ -1,0 +1,165 @@
+.arbitrage-panel {
+    background: linear-gradient(135deg, #1e2442, #1a1f3a);
+    border: 1px solid var(--accent-gold);
+}
+
+.scanning-indicator {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--accent-gold);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.scanning-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-gold);
+    animation: pulse 1.5s infinite;
+}
+
+.arb-container {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.arb-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-secondary);
+}
+
+.scanning-animation {
+    font-size: 48px;
+    margin-bottom: 15px;
+    animation: rotate 3s linear infinite;
+}
+
+@keyframes rotate {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.arb-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 8px;
+}
+
+.arb-opportunity {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+    transition: transform 0.2s, border-color 0.2s;
+    animation: slideIn 0.3s;
+}
+
+.arb-opportunity.profitable {
+    border-color: var(--accent-green);
+    background: linear-gradient(135deg, rgba(0, 255, 136, 0.05), rgba(0, 0, 0, 0));
+}
+
+.arb-opportunity:hover {
+    transform: translateX(4px);
+    border-color: var(--accent-gold);
+}
+
+.arb-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.arb-exchanges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.buy-exchange {
+    color: var(--accent-blue);
+    padding: 4px 8px;
+    background: rgba(0, 212, 255, 0.1);
+    border-radius: 4px;
+}
+
+.sell-exchange {
+    color: var(--accent-purple);
+    padding: 4px 8px;
+    background: rgba(178, 76, 255, 0.1);
+    border-radius: 4px;
+}
+
+.arb-arrow {
+    color: var(--accent-gold);
+    font-size: 16px;
+}
+
+.arb-profit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.profit-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.profit-value {
+    font-size: 16px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.arb-details {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-color);
+}
+
+.arb-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.detail-label {
+    font-size: 9px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.detail-value {
+    font-size: 12px;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.arb-alert {
+    margin-top: 8px;
+    padding: 6px 10px;
+    background: rgba(255, 215, 0, 0.15);
+    border-left: 3px solid var(--accent-gold);
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--accent-gold);
+    font-weight: 600;
+}

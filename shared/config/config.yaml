@@ -1,0 +1,7 @@
+data_root: "data"
+raw_root: "data/Binance_data"
+lake_root: "data/lake"
+cache_root: "data/cache"
+depth_levels: 20
+timestamp_unit: "auto"
+seed: 42

@@ -1,0 +1,62 @@
+.trade-feed {
+    height: 300px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+}
+
+.trade-row {
+    display: grid;
+    grid-template-columns: 80px 120px 100px 60px 100px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-color);
+    animation: slideIn 0.3s;
+    transition: background 0.2s;
+}
+
+.trade-row:hover {
+    background: var(--bg-hover);
+}
+
+.trade-buy {
+    border-left: 2px solid var(--accent-green);
+}
+
+.trade-sell {
+    border-left: 2px solid var(--accent-red);
+}
+
+.trade-large {
+    background: rgba(255, 215, 0, 0.1);
+    font-weight: 700;
+}
+
+.trade-time {
+    color: var(--text-muted);
+}
+
+.trade-price {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.trade-qty {
+    color: var(--text-secondary);
+}
+
+.trade-side {
+    font-weight: 700;
+}
+
+.trade-buy .trade-side {
+    color: var(--accent-green);
+}
+
+.trade-sell .trade-side {
+    color: var(--accent-red);
+}
+
+.trade-value {
+    text-align: right;
+    color: var(--text-secondary);
+}

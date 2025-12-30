@@ -1,0 +1,298 @@
+﻿/* Backtest Terminal Layout - Polished */
+
+.backtest-terminal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  padding: calc(var(--function-bar-height, 36px) + var(--space-4, 16px))
+    var(--space-4, 16px) var(--space-4, 16px);
+  min-height: calc(100vh - var(--function-bar-height, 36px) - var(--status-bar-height, 28px));
+  /* Darker, flatter background for professional look */
+  background: var(--bg-primary, #080b12);
+  position: relative;
+  overflow-x: hidden;
+  /* Prevent horizontal scroll */
+}
+
+/* Chart Section - Hero Component */
+.backtest-chart-section {
+  flex-shrink: 0;
+  /* Ensure charts don't bleed out */
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg, 8px);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  /* Dynamic height that respects screen size */
+  min-height: 400px;
+  height: 55vh;
+  max-height: 700px;
+}
+
+/* Main Layout - Top Grid */
+.backtest-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3.2fr) minmax(280px, 1fr);
+  /* More space for chart */
+  gap: var(--space-4, 16px);
+  align-items: stretch;
+  /* Match heights */
+}
+
+@media (max-width: 1400px) {
+  .backtest-main-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .backtest-chart-section {
+    height: 450px;
+  }
+}
+
+/* Side stack - constrained to match chart area or fit content */
+.backtest-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  height: 100%;
+}
+
+/* Run Controls Panel */
+.backtest-run-panel {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-5, 20px);
+  /* More breathing room */
+  height: 100%;
+  /* Fill available height in stack */
+}
+
+.backtest-run-panel__header {
+  margin-bottom: var(--space-4, 16px);
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+/* Editor Section */
+.backtest-editor-body {
+  height: 300px;
+  /* Slightly taller code view */
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+/* Optimization Section - Full Width & Polished */
+.backtest-optimization-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-5, 20px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+/* Outputs Section */
+.backtest-outputs-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-4, 16px);
+}
+
+.backtest-run-panel__title {
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-semibold, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary, #94a3b8);
+}
+
+/* Sweep Panel */
+.backtest-sweep-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-4, 16px);
+}
+
+/* Editor Section - Collapsible */
+.backtest-editor-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  overflow: hidden;
+  transition: height var(--transition-slow, 250ms ease);
+}
+
+.backtest-editor-section--collapsed {
+  max-height: 40px;
+}
+
+.backtest-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  background: var(--bg-tertiary, #151b26);
+  cursor: pointer;
+  user-select: none;
+}
+
+.backtest-editor-header:hover {
+  background: var(--bg-elevated, #1a2233);
+}
+
+.backtest-editor-header__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-semibold, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.backtest-editor-header__toggle {
+  font-size: var(--text-xs, 11px);
+  color: var(--text-muted, #64748b);
+}
+
+.backtest-editor-body {
+  height: 280px;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+/* Optimization Section - Full Width */
+.backtest-optimization-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-4, 16px);
+}
+
+/* Outputs Section */
+.backtest-outputs-section {
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-lg, 8px);
+  padding: var(--space-4, 16px);
+}
+
+/* Focus Mode */
+.backtest-terminal--focus .backtest-chart-section {
+  height: calc(82vh - 80px);
+}
+
+.backtest-terminal--focus .backtest-side-stack,
+.backtest-terminal--focus .backtest-editor-section {
+  display: none;
+}
+
+.backtest-terminal--focus .backtest-outputs-section {
+  position: fixed;
+  bottom: var(--status-bar-height, 28px);
+  left: var(--space-4, 16px);
+  right: var(--space-4, 16px);
+  max-height: 200px;
+  z-index: 20;
+  box-shadow: var(--shadow-lg, 0 10px 25px rgba(0, 0, 0, 0.5));
+}
+
+/* Focus Toggle Button */
+.focus-mode-toggle {
+  position: fixed;
+  bottom: calc(var(--status-bar-height, 28px) + var(--space-4, 16px));
+  right: var(--space-4, 16px);
+  z-index: 50;
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-medium, 500);
+  background: var(--bg-elevated, #1a2233);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-md, 6px);
+  color: var(--text-secondary, #94a3b8);
+  cursor: pointer;
+  box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.4));
+  transition: all var(--transition-fast, 100ms ease);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.focus-mode-toggle:hover {
+  background: var(--accent-primary, #3b82f6);
+  border-color: var(--accent-primary, #3b82f6);
+  color: white;
+}
+
+.focus-mode-toggle__key {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 11px);
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: var(--radius-sm, 4px);
+}
+
+/* Navigation */
+.backtest-nav {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2, 8px);
+}
+
+.backtest-nav__button {
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-size: var(--text-xs, 11px);
+  font-weight: var(--weight-medium, 500);
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary, #94a3b8);
+  background: var(--bg-tertiary, #151b26);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-md, 6px);
+  transition: all var(--transition-fast, 100ms ease);
+}
+
+.backtest-nav__button:hover {
+  background: var(--bg-elevated, #1a2233);
+  border-color: var(--border-default, rgba(148, 163, 184, 0.15));
+  color: var(--text-primary, #f0f4fc);
+}
+
+/* Error & Loading States */
+.backtest-error {
+  padding: var(--space-3, 12px);
+  background: var(--color-danger-muted, rgba(239, 68, 68, 0.15));
+  border: 1px solid var(--color-danger, #ef4444);
+  border-radius: var(--radius-md, 6px);
+  color: var(--color-danger, #ef4444);
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-medium, 500);
+}
+
+.backtest-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: var(--space-3, 12px);
+  color: var(--text-secondary, #94a3b8);
+  font-size: var(--text-sm, 12px);
+}
+
+.backtest-loading::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-top-color: var(--accent-primary, #3b82f6);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Legacy grid row (unused) */

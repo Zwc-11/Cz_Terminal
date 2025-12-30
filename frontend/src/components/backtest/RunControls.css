@@ -1,0 +1,67 @@
+.run-controls {
+  display: grid;
+  gap: var(--space-3, 12px);
+  font-size: var(--text-sm, 12px);
+}
+
+.run-controls__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2, 8px);
+  align-items: end;
+}
+
+.run-controls__row--actions {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.run-controls label {
+  display: grid;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--text-2xs, 10px);
+  text-transform: uppercase;
+}
+
+.run-controls input,
+.run-controls select {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md, 6px);
+  color: var(--text-primary);
+  padding: 6px 8px;
+}
+
+.run-controls__actions {
+  display: flex;
+  gap: var(--space-2, 8px);
+}
+
+.run-controls__actions button {
+  padding: 8px 12px;
+  background: var(--accent-primary);
+  border: 1px solid var(--accent-primary);
+  color: white;
+  font-weight: var(--weight-semibold, 600);
+  border-radius: var(--radius-md, 6px);
+}
+
+.run-controls__actions button.ghost {
+  background: transparent;
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+.run-controls__actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.run-controls__status {
+  display: flex;
+  gap: var(--space-3, 12px);
+  justify-content: flex-end;
+  color: var(--text-muted);
+  font-size: var(--text-2xs, 10px);
+}

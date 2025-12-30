@@ -1,0 +1,66 @@
+.error-boundary {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-primary, #080b12);
+}
+
+.error-boundary__card {
+  max-width: 640px;
+  width: 100%;
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: 10px;
+  padding: 24px;
+  background: var(--bg-elevated, #1a2233);
+  color: var(--text-primary, #f0f4fc);
+  box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.4));
+}
+
+.error-boundary__title {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--text-secondary, #94a3b8);
+  margin-bottom: 8px;
+}
+
+.error-boundary__message {
+  font-size: 13px;
+  margin-bottom: 16px;
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+}
+
+.error-boundary__button {
+  background: var(--accent-primary, #3b82f6);
+  color: #fff;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.error-boundary__button:hover {
+  background: var(--accent-hover, #60a5fa);
+}
+
+.error-boundary__hint {
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+}
+
+.error-boundary__stack {
+  margin-top: 12px;
+  padding: 10px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 11px;
+  background: rgba(7, 10, 18, 0.6);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: 6px;
+  color: var(--text-muted, #64748b);
+  white-space: pre-wrap;
+}

@@ -1,0 +1,587 @@
+/* Multi-Pane Chart Layout */
+
+.backtest-charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-height: 400px;
+  height: calc(var(--chart-height-default, 55vh));
+}
+
+/* Header Section */
+.backtest-charts__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2, 8px) 0;
+  flex-shrink: 0;
+}
+
+.backtest-charts__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+}
+
+.backtest-charts__title-text {
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-semibold, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.backtest-charts__meta {
+  font-size: var(--text-xs, 11px);
+  color: var(--text-muted, #64748b);
+  font-family: var(--font-mono);
+}
+
+.backtest-charts__tabs {
+  display: flex;
+  gap: var(--space-1, 4px);
+}
+
+.backtest-charts__tabs button {
+  font-size: var(--text-xs, 11px);
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  background: transparent;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-sm, 4px);
+  color: var(--text-secondary, #94a3b8);
+  cursor: pointer;
+  transition: all var(--transition-fast, 100ms ease);
+}
+
+.backtest-charts__tabs button:hover {
+  background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+  border-color: var(--border-default, rgba(148, 163, 184, 0.15));
+}
+
+.backtest-charts__tabs button.active {
+  background: var(--accent-primary, #3b82f6);
+  border-color: var(--accent-primary, #3b82f6);
+  color: white;
+}
+
+.backtest-charts__tabs .footprint-toggle {
+  margin-left: var(--space-2, 8px);
+  border-style: dashed;
+}
+
+.backtest-charts__tabs .footprint-toggle.active {
+  background: var(--color-info, #06b6d4);
+  border-color: var(--color-info, #06b6d4);
+  color: #041018;
+}
+
+.footprint-bin-select {
+  font-size: var(--text-2xs, 10px);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  background: var(--bg-tertiary, #151b26);
+  color: var(--text-secondary, #94a3b8);
+}
+
+.backtest-charts__actions {
+  display: flex;
+  gap: var(--space-2, 8px);
+}
+
+.backtest-charts__actions button {
+  font-size: var(--text-xs, 11px);
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+}
+
+.backtest-charts__actions button.active {
+  background: var(--accent-primary, #3b82f6);
+  border-color: var(--accent-primary, #3b82f6);
+  color: white;
+}
+
+.backtest-charts__actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Chart Panes Container */
+.chart-panes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pane-gap, 14px);
+  flex: 1;
+  min-height: 300px;
+  height: 100%;
+}
+
+/* Individual Panes */
+.chart-pane {
+  position: relative;
+  background: var(--bg-secondary, #0d1117);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  border-radius: var(--radius-md, 6px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-pane--price {
+  flex: 3;
+  min-height: 250px;
+}
+
+.chart-pane--volume {
+  flex: 1;
+  min-height: 110px;
+  max-height: 160px;
+}
+
+.chart-pane__canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 100px;
+  flex: 1;
+}
+
+.chart-pane__label {
+  position: absolute;
+  top: var(--space-2, 8px);
+  left: var(--space-3, 12px);
+  font-size: var(--text-2xs, 10px);
+  font-weight: var(--weight-medium, 500);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted, #64748b);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* OHLC Tooltip */
+.chart-pane__tooltip {
+  position: absolute;
+  top: var(--space-2, 8px);
+  left: 80px;
+  background: rgba(10, 13, 20, 0.9);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-sm, 4px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 11px);
+  color: var(--text-primary, #f0f4fc);
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast, 100ms ease);
+  white-space: nowrap;
+}
+
+.chart-pane__tooltip.visible {
+  opacity: 1;
+}
+
+.chart-pane__tooltip-row {
+  display: flex;
+  gap: var(--space-3, 12px);
+}
+
+.chart-pane__tooltip-item {
+  display: flex;
+  gap: var(--space-1, 4px);
+}
+
+.chart-pane__tooltip-label {
+  color: var(--text-muted, #64748b);
+}
+
+.chart-pane__tooltip-value {
+  font-weight: var(--weight-medium, 500);
+}
+
+.chart-pane__tooltip-value--up {
+  color: var(--color-success, #22c55e);
+}
+
+.chart-pane__tooltip-value--down {
+  color: var(--color-danger, #ef4444);
+}
+
+/* Focus Mode */
+.backtest-charts--focus .chart-panes {
+  min-height: calc(var(--chart-height-focus, 80vh) - 80px);
+}
+
+/* Placeholder */
+.backtest-charts__placeholder {
+  font-size: var(--text-xs, 11px);
+  color: var(--text-muted, #64748b);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border: 1px dashed var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-tertiary, #151b26);
+}
+
+/* Footprint Panel */
+.footprint-panel {
+  position: absolute;
+  top: var(--space-4, 16px);
+  right: var(--space-4, 16px);
+  width: 280px;
+  max-height: 400px;
+  background: var(--bg-elevated, #1a2233);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-lg, 0 10px 25px rgba(0, 0, 0, 0.5));
+  z-index: 100;
+  overflow: hidden;
+  animation: slideIn 150ms ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.footprint-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+.footprint-panel__title {
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-semibold, 600);
+  color: var(--text-primary, #f0f4fc);
+}
+
+.footprint-panel__close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.footprint-panel__close:hover {
+  background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+  color: var(--text-primary, #f0f4fc);
+}
+
+.footprint-panel__summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-1, 4px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs, 10px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+.footprint-panel__summary-item {
+  text-align: center;
+}
+
+.footprint-panel__summary-label {
+  color: var(--text-muted, #64748b);
+  margin-bottom: var(--space-1, 4px);
+}
+
+.footprint-panel__summary-value {
+  font-weight: var(--weight-semibold, 600);
+  color: var(--text-primary, #f0f4fc);
+}
+
+.footprint-panel__bins {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: var(--space-2, 8px);
+}
+
+.footprint-bin {
+  display: grid;
+  grid-template-columns: 70px 1fr 1fr 50px;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs, 10px);
+  border-radius: var(--radius-sm, 4px);
+}
+
+.footprint-bin:hover {
+  background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+}
+
+.footprint-bin--imbalance-buy {
+  background: var(--color-success-muted, rgba(34, 197, 94, 0.15));
+}
+
+.footprint-bin--imbalance-sell {
+  background: var(--color-danger-muted, rgba(239, 68, 68, 0.15));
+}
+
+.footprint-bin__price {
+  color: var(--text-secondary, #94a3b8);
+  font-weight: var(--weight-medium, 500);
+}
+
+.footprint-bin__buy {
+  color: var(--color-success, #22c55e);
+  text-align: right;
+}
+
+.footprint-bin__sell {
+  color: var(--color-danger, #ef4444);
+  text-align: right;
+}
+
+.footprint-bin__delta {
+  font-weight: var(--weight-semibold, 600);
+  text-align: right;
+}
+
+.footprint-bin__delta--positive {
+  color: var(--color-success, #22c55e);
+}
+
+.footprint-bin__delta--negative {
+  color: var(--color-danger, #ef4444);
+}
+
+.footprint-panel__delta-summary {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 11px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+.footprint-panel__delta {
+  font-weight: var(--weight-semibold, 600);
+}
+
+.footprint-panel__delta--positive {
+  color: var(--color-success, #22c55e);
+}
+
+.footprint-panel__delta--negative {
+  color: var(--color-danger, #ef4444);
+}
+
+.footprint-panel__volume {
+  color: var(--text-muted, #64748b);
+}
+
+.footprint-panel__loading,
+.footprint-panel__error,
+.footprint-panel__empty {
+  padding: var(--space-3, 12px);
+  text-align: center;
+  font-size: var(--text-xs, 11px);
+  color: var(--text-muted, #64748b);
+}
+
+.footprint-panel__error {
+  color: var(--color-danger, #ef4444);
+}
+
+.footprint-panel__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+.footprint-panel__bin-size {
+  font-size: var(--text-2xs, 10px);
+  color: var(--text-muted, #64748b);
+}
+
+.footprint-bin--header {
+  font-weight: var(--weight-medium, 500);
+  color: var(--text-muted, #64748b);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  margin-bottom: var(--space-1, 4px);
+}
+
+/* Trades Table */
+.backtest-trades {
+  margin-top: var(--space-4, 16px);
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  padding-top: var(--space-3, 12px);
+}
+
+.backtest-trades__title {
+  font-size: var(--text-xs, 11px);
+  font-weight: var(--weight-semibold, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary, #94a3b8);
+  margin-bottom: var(--space-2, 8px);
+}
+
+.backtest-trades table {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs, 11px);
+  border-collapse: collapse;
+}
+
+.backtest-trades th,
+.backtest-trades td {
+  text-align: left;
+  padding: var(--space-1, 4px) var(--space-2, 8px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+}
+
+.backtest-trades th {
+  color: var(--text-muted, #64748b);
+  font-weight: var(--weight-medium, 500);
+  cursor: pointer;
+}
+
+.backtest-trades th:hover {
+  color: var(--text-secondary, #94a3b8);
+}
+
+.backtest-trades tbody tr {
+  cursor: pointer;
+  transition: background var(--transition-fast, 100ms ease);
+}
+
+.backtest-trades tbody tr:hover {
+  background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+}
+
+.pnl-pos {
+  color: var(--color-success, #22c55e);
+}
+
+.pnl-neg {
+  color: var(--color-danger, #ef4444);
+}
+
+/* Focus Mode Toggle Button */
+.focus-toggle {
+  position: fixed;
+  bottom: 40px;
+  right: var(--space-4, 16px);
+  z-index: 50;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-size: var(--text-xs, 11px);
+  font-weight: var(--weight-medium, 500);
+  background: var(--bg-elevated, #1a2233);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-md, 6px);
+  color: var(--text-secondary, #94a3b8);
+  cursor: pointer;
+  box-shadow: var(--shadow-md, 0 4px 6px rgba(0, 0, 0, 0.4));
+  transition: all var(--transition-fast, 100ms ease);
+}
+
+.focus-toggle:hover {
+  background: var(--accent-primary, #3b82f6);
+  border-color: var(--accent-primary, #3b82f6);
+  color: white;
+}
+
+/* Signal Detail Popup */
+.chart-pane__signal-detail {
+  position: absolute;
+  top: var(--space-4, 16px);
+  left: var(--space-4, 16px);
+  width: 240px;
+  background: var(--bg-elevated, #1a2233);
+  border: 1px solid var(--border-default, rgba(148, 163, 184, 0.15));
+  border-radius: var(--radius-lg, 8px);
+  box-shadow: var(--shadow-lg, 0 10px 25px rgba(0, 0, 0, 0.5));
+  z-index: 100;
+  overflow: hidden;
+  animation: slideIn 150ms ease-out;
+}
+
+.chart-pane__signal-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  font-size: var(--text-sm, 12px);
+  font-weight: var(--weight-bold, 700);
+}
+
+.chart-pane__signal-detail-header .signal-buy {
+  color: var(--color-success, #22c55e);
+}
+
+.chart-pane__signal-detail-header .signal-sell {
+  color: var(--color-danger, #ef4444);
+}
+
+.chart-pane__signal-close {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  border-radius: var(--radius-sm, 4px);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.chart-pane__signal-close:hover {
+  background: var(--bg-hover, rgba(59, 130, 246, 0.08));
+  color: var(--text-primary, #f0f4fc);
+}
+
+.chart-pane__signal-detail-body {
+  padding: var(--space-2, 8px) 0;
+}
+
+.chart-pane__signal-detail-row {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+  font-size: var(--text-xs, 11px);
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+}
+
+.chart-pane__signal-detail-row span:first-child {
+  color: var(--text-muted, #64748b);
+}
+
+.chart-pane__signal-detail-row span:last-child {
+  color: var(--text-primary, #f0f4fc);
+  font-weight: var(--weight-medium, 500);
+}
+
+.chart-pane__signal-detail-row .pnl-pos {
+  color: var(--color-success, #22c55e);
+}
+
+.chart-pane__signal-detail-row .pnl-neg {
+  color: var(--color-danger, #ef4444);
+}
+
+.chart-pane__signal-detail-reason {
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  font-size: var(--text-2xs, 10px);
+  color: var(--text-secondary, #94a3b8);
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.08));
+  font-style: italic;
+}

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+**/node_modules/
+**/dist/
+**/.vite/
+
+# Data (keep folder structure, ignore contents)
+data/raw/**
+data/lake/**
+data/cache/**
+!data/raw/.gitignore
+!data/lake/.gitignore
+!data/cache/.gitignore
+
+# Large data dumps
+Binance_data/
+**/Binance_data/**
+**/*Binance*data*.zip
+
+# Legacy/accidental copies
+CZ66btc/

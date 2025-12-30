@@ -1,0 +1,12 @@
+﻿.toast {
+  position: fixed;
+  top: calc(var(--top-bar-height) + 12px);
+  right: 16px;
+  background: rgba(10, 14, 27, 0.92);
+  border: 1px solid rgba(139, 146, 182, 0.3);
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--text-primary);
+  border-radius: 6px;
+  z-index: 1200;
+}

@@ -1,0 +1,78 @@
+.logs-panel {
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.logs-panel__controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.logs-panel__controls select,
+.logs-panel__controls input {
+  background: rgba(10, 14, 27, 0.5);
+  border: 1px solid rgba(139, 146, 182, 0.25);
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.logs-panel__controls input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.logs-panel__controls button {
+  border: 1px solid rgba(139, 146, 182, 0.3);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.logs-panel__list {
+  border: 1px solid rgba(139, 146, 182, 0.2);
+  background: rgba(10, 14, 27, 0.4);
+  border-radius: 8px;
+  padding: 8px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.logs-panel__line {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(139, 146, 182, 0.08);
+}
+
+.logs-panel__line:last-child {
+  border-bottom: none;
+}
+
+.logs-panel__line--error {
+  color: #ff6b6b;
+}
+
+.logs-panel__line--warn {
+  color: #f2c14e;
+}
+
+.logs-panel__line--info {
+  color: var(--text-secondary);
+}
+
+.logs-panel__line--debug {
+  color: rgba(139, 146, 182, 0.7);
+}
+
+.logs-panel__empty {
+  color: rgba(139, 146, 182, 0.6);
+  padding: 8px 0;
+}

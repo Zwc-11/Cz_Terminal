@@ -1,0 +1,30 @@
+.microstructure-content {
+    padding: 10px 0;
+}
+
+.micro-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--border-color);
+    transition: background 0.2s;
+}
+
+.micro-row:hover {
+    background: var(--bg-hover);
+}
+
+.micro-row:last-child {
+    border-bottom: none;
+}
+
+.micro-label {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.micro-value {
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 15px;
+}
