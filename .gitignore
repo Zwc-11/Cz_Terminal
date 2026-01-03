@@ -29,6 +29,8 @@ lerna-debug.log*
 data/raw/**
 data/lake/**
 data/cache/**
+data/events/**
+data/runs/**
 !data/raw/.gitignore
 !data/lake/.gitignore
 !data/cache/.gitignore

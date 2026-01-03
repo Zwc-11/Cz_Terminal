@@ -12,6 +12,11 @@ From `backend/py`:
 python -m pip install -e .[dev]
 ```
 
+Requirements:
+- Python 3.11 or 3.12 (3.13+ not supported yet)
+
+If you see `ModuleNotFoundError: pydantic_core._pydantic_core`, recreate the venv with Python 3.11/3.12.
+
 ## Run API
 ```bash
 python -m uvicorn bmxbt.api:app --host 127.0.0.1 --port 8000

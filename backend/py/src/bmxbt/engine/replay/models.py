@@ -30,6 +30,12 @@ class FillModel(str, Enum):
     PROBABILISTIC = "probabilistic"
 
 
+class MarketFillModel(str, Enum):
+    MID = "mid"
+    TOP = "top"
+    DEPTH = "depth"
+
+
 @dataclass(frozen=True)
 class TradeEvent:
     ts: int
@@ -92,5 +98,8 @@ class ReplayConfig:
     latency_ms: int = 0
     seed: int = 42
     deterministic: bool = True
+    market_fill: MarketFillModel = MarketFillModel.DEPTH
+    slippage_bps: float = 0.0
     bar_interval_ms: Optional[int] = None
     max_equity_points: int = 2000
+    progress_interval_ms: int = 200

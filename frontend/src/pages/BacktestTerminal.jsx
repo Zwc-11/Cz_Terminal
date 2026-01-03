@@ -14,6 +14,7 @@ import useDebouncedValue from '../hooks/useDebouncedValue'
 import {
   fetchMarketBars,
   buildReplayStreamUrl,
+  fetchReplayResults,
   postReplayAbort,
   postReplayRun,
   postStrategyParams,
@@ -49,6 +50,7 @@ export default function BacktestTerminal() {
     start: defaultStart,
     end: defaultEnd,
     tf: settings.timeframe || '5m',
+    decisionInterval: settings.timeframe || '5m',
     feesBps: 2,
     slippageModel: 'depth',
     slippageBps: 2,
@@ -194,6 +196,62 @@ export default function BacktestTerminal() {
     const es = new EventSource(url)
     eventSourceRef.current = es
 
+    const closeStream = () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close()
+        eventSourceRef.current = null
+      }
+    }
+
+    const applyResults = (results) => {
+      setMetrics(results.metrics || {})
+      setEquityRows(results.equity || [])
+      setBlotter(results.blotter || [])
+      setTrades(results.trades || [])
+      setPositions(results.positions || [])
+    }
+
+    const fetchResultsWithRetry = async (attempts = 12) => {
+      let lastError = null
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+          return await fetchReplayResults(nextRunId)
+        } catch (err) {
+          lastError = err
+          const message = String(err?.message || '')
+          if (!message.includes('Replay results not found') && !message.includes('404')) {
+            throw err
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
+        }
+      }
+      if (lastError) {
+        throw lastError
+      }
+      return null
+    }
+
+    const finalizeWithResults = async (label) => {
+      if (requestId !== runRequestIdRef.current) {
+        return
+      }
+      try {
+        const results = await fetchResultsWithRetry()
+        if (requestId !== runRequestIdRef.current) {
+          return
+        }
+        applyResults(results || {})
+        logInfo(label || 'Replay results loaded', { runId: nextRunId })
+      } catch (err) {
+        logError('Replay results fetch failed', { message: err?.message })
+        setError(err?.message || 'Replay results unavailable')
+      } finally {
+        setRunning(false)
+        setRunState({ active: false })
+        closeStream()
+      }
+    }
+
     const handlePayload = (event) => {
       if (requestId !== runRequestIdRef.current) {
         return
@@ -208,65 +266,32 @@ export default function BacktestTerminal() {
         return
       }
       const type = payload.type || event.type
-      if (type === 'meta') {
-        const total = payload.events_total || null
-        eventsTotalRef.current = total
-        streamStateRef.current = { status: 'active', runId: nextRunId }
-        setRunState({ active: true, id: nextRunId, progress: 0, eventsPerSec: 0 })
-        return
-      }
       if (type === 'progress') {
-        const events = payload.events || payload.events_processed || 0
-        const total = payload.total || eventsTotalRef.current || 0
-        const progress = total ? Math.min(100, Math.round((events / total) * 100)) : 0
-        const now = Date.now()
-        const last = progressRef.current
-        const deltaEvents = events - last.events
-        const deltaTime = (now - last.ts) / 1000
-        const eps = deltaTime > 0 ? Math.round(deltaEvents / deltaTime) : 0
-        progressRef.current = { ts: now, events }
-        setRunState({ active: true, id: nextRunId, progress, eventsPerSec: eps })
-        return
-      }
-      if (type === 'equity' && payload.data) {
-        setEquityRows((prev) => [...prev, payload.data])
-        return
-      }
-      if (type === 'bar' && payload.data) {
-        setMarketBars((prev) => {
-          if (!prev.length) {
-            return [payload.data]
-          }
-          const last = prev[prev.length - 1]
-          if (last?.ts === payload.data.ts) {
-            const next = [...prev]
-            next[next.length - 1] = payload.data
-            return next
-          }
-          return [...prev, payload.data]
-        })
-        return
-      }
-      if (type === 'fill' && payload.data) {
-        setBlotter((prev) => [...prev, payload.data])
-        setSignals((prev) => [
-          ...prev,
-          { ts: payload.data.ts, type: payload.data.side, price: payload.data.price }
-        ])
+        const events = payload.processed_events ?? payload.events ?? 0
+        const total = payload.total_events_est ?? payload.total ?? eventsTotalRef.current ?? 0
+        const progress = payload.pct ?? (total ? Math.min(100, Math.round((events / total) * 100)) : 0)
+        const eps = payload.ev_per_s ?? 0
+        const stage = payload.stage || 'replay'
+        eventsTotalRef.current = total
+        progressRef.current = { ts: Date.now(), events }
+        streamStateRef.current = { status: 'active', runId: nextRunId }
+        setRunState({ active: true, id: nextRunId, progress, eventsPerSec: eps, stage })
+        if (payload.stage === 'complete' && streamStateRef.current.status !== 'completed') {
+          streamStateRef.current = { status: 'completed', runId: nextRunId }
+          finalizeWithResults('Replay results loaded (progress complete)')
+        }
         return
       }
       if (type === 'complete') {
+        if (streamStateRef.current.status === 'completed') {
+          return
+        }
         streamStateRef.current = { status: 'completed', runId: nextRunId }
         if (payload.metrics) {
           setMetrics(payload.metrics)
         }
-        setRunning(false)
-        setRunState({ active: false })
         logInfo('Replay completed', { runId: nextRunId })
-        if (eventSourceRef.current) {
-          eventSourceRef.current.close()
-          eventSourceRef.current = null
-        }
+        finalizeWithResults('Replay results loaded (complete)')
         return
       }
       if (type === 'error') {
@@ -275,10 +300,7 @@ export default function BacktestTerminal() {
         setRunning(false)
         setRunState({ active: false })
         logError('Replay failed', { message: payload.message })
-        if (eventSourceRef.current) {
-          eventSourceRef.current.close()
-          eventSourceRef.current = null
-        }
+        closeStream()
         return
       }
       if (type === 'aborted') {
@@ -293,11 +315,7 @@ export default function BacktestTerminal() {
       }
     }
 
-    es.addEventListener('meta', handlePayload)
     es.addEventListener('progress', handlePayload)
-    es.addEventListener('equity', handlePayload)
-    es.addEventListener('bar', handlePayload)
-    es.addEventListener('fill', handlePayload)
     es.addEventListener('complete', handlePayload)
     es.addEventListener('error', handlePayload)
     es.addEventListener('aborted', handlePayload)
@@ -314,14 +332,18 @@ export default function BacktestTerminal() {
         return
       }
       streamStateRef.current = { status: 'error', runId: nextRunId }
-      setError('Replay stream disconnected')
-      setRunning(false)
-      setRunState({ active: false })
-      logWarn('Replay stream disconnected', { runId: nextRunId })
+      finalizeWithResults('Replay results loaded after stream disconnect')
+        .catch(() => {
+          setError('Replay stream disconnected')
+          setRunning(false)
+          setRunState({ active: false })
+          logWarn('Replay stream disconnected', { runId: nextRunId })
+          closeStream()
+        })
     }
   }, [logError, logInfo, logWarn, setRunState])
 
-  const executeRun = async (config, paramOverrides = null) => {
+  const executeRun = async (config, paramOverrides = null, modeOverride = null) => {
     const requestId = runRequestIdRef.current + 1
     runRequestIdRef.current = requestId
     if (!config.start || !config.end) {
@@ -361,12 +383,19 @@ export default function BacktestTerminal() {
 
     try {
       logInfo(`Starting replay for ${config.symbol}`)
+      const slippageModel = (config.slippageModel || 'depth').toLowerCase()
+    const marketFill =
+      slippageModel === 'mid' ? 'mid' :
+        (slippageModel === 'top' ? 'top' :
+          (slippageModel === 'depth' ? 'depth' : 'top'))
       const response = await postReplayRun({
         symbol: config.symbol,
         start: config.start,
         end: config.end,
-        bar_interval: config.tf,
+        bar_interval: config.decisionInterval || config.tf,
         fees_bps: Number(config.feesBps) || 2,
+        market_fill: marketFill,
+        slippage_bps: slippageModel === 'bps' ? Number(config.slippageBps) || 0 : 0,
         maker_fee_bps: config.makerFeeBps !== undefined ? Number(config.makerFeeBps) : undefined,
         taker_fee_bps: config.takerFeeBps !== undefined ? Number(config.takerFeeBps) : undefined,
         fill_model: config.fillModel || 'conservative',
@@ -374,6 +403,7 @@ export default function BacktestTerminal() {
         latency_ms: Number(config.latencyMs) || 0,
         seed: Number(config.seed) || 42,
         deterministic: config.deterministic !== false,
+        ...(modeOverride ? { mode: modeOverride } : {}),
         params: paramDefaults,
         strategy_source: source || strategy?.code || '',
         language: language || 'python'
@@ -431,7 +461,9 @@ export default function BacktestTerminal() {
       return
     }
     setRunConfig((prev) => ({ ...prev }))
-    executeRun(runConfig, row.params)
+    const needsEvents = Boolean(source && (source.includes('on_trade') || source.includes('on_snapshot')))
+    const mode = needsEvents ? 'replay' : 'auto'
+    executeRun(runConfig, row.params, mode)
   }
 
   useEffect(() => () => {

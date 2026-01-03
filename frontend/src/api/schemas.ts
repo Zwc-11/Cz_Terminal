@@ -92,8 +92,8 @@ export const strategyParseSchema = apiEnvelope(
 
 export const optimizationRunSchema = z
   .object({
-    combo_id: z.string(),
-    params: z.record(z.string(), z.any()),
+    combo_id: z.union([z.string(), z.number()]),
+    params: z.record(z.string(), z.any()).optional(),
     sharpe: z.number().optional(),
     total_return: z.number().optional(),
     max_drawdown: z.number().optional(),
@@ -139,8 +139,8 @@ export const equityPointSchema = z
   .object({
     ts: z.number(),
     equity: z.number(),
-    drawdown: z.number().optional(),
-    drawdown_pct: z.number().optional()
+    drawdown: z.number().nullable().optional(),
+    drawdown_pct: z.number().nullable().optional()
   })
   .passthrough()
 
@@ -233,6 +233,16 @@ export const strategyRunSchema = apiEnvelope(
   })
 )
 
+export const replayResultsSchema = apiEnvelope(
+  z.object({
+    metrics: z.record(z.string(), z.any()).default({}),
+    equity: z.array(equityPointSchema).default([]),
+    blotter: z.array(blotterRowSchema).default([]),
+    trades: z.array(tradeRowSchema).default([]),
+    positions: z.array(positionRowSchema).default([])
+  })
+)
+
 export const metricsSchema = apiEnvelope(z.record(z.string(), z.any()))
 
 export const streamingRunSchema = apiEnvelope(
@@ -259,7 +269,16 @@ export const optimizeStreamEventSchema = z.discriminatedUnion('type', [
     version: z.literal(API_VERSION),
     type: z.literal('meta'),
     total: z.number()
-  }),
+  }).passthrough(),
+  z.object({
+    version: z.literal(API_VERSION),
+    type: z.literal('heartbeat'),
+    completed: z.number().optional(),
+    total: z.number().optional(),
+    progress: z.number().optional(),
+    active: z.number().optional(),
+    elapsed_s: z.number().optional()
+  }).passthrough(),
   z.object({
     version: z.literal(API_VERSION),
     type: z.literal('batch'),
@@ -268,17 +287,17 @@ export const optimizeStreamEventSchema = z.discriminatedUnion('type', [
     total: z.number(),
     progress: z.number(),
     best: optimizationRunSchema.nullable().optional()
-  }),
+  }).passthrough(),
   z.object({
     version: z.literal(API_VERSION),
     type: z.literal('complete'),
     best: optimizationRunSchema.nullable().optional(),
     completed: z.number().optional(),
     total: z.number().optional()
-  }),
+  }).passthrough(),
   z.object({
     version: z.literal(API_VERSION),
     type: z.literal('error'),
     message: z.string()
-  })
+  }).passthrough()
 ])

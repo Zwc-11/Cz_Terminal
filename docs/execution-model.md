@@ -26,6 +26,13 @@ Market orders consume snapshot depth using VWAP:
 - Depth levels are traversed until the quantity is filled.
 - If depth is insufficient, the last trade price is used as a fallback.
 
+The market fill model is configurable:
+- `mid` uses the midpoint (research-only)
+- `top` crosses at best bid/ask
+- `depth` walks the book levels (default)
+
+If `slippage_bps` is set, the fill price is adjusted by the bps after the base model.
+
 ## Limit Fill Models
 
 Limit order fills are approximated using one of three models:

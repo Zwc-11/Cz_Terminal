@@ -4,15 +4,20 @@ from datetime import datetime, timezone
 import json
 import math
 import os
+import re
+import struct
 import time
 import uuid
 import itertools
 import concurrent.futures
+from pathlib import Path
+import subprocess
+import sys
 from typing import Any, Dict, Generic, Iterable, List, Optional, TypeVar
 from queue import Queue, Empty
 import threading
 
-from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi import FastAPI, HTTPException, WebSocket, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,6 +39,7 @@ from bmxbt.engine.optimization import (
 )
 from bmxbt.engine.replay import (
     FillModel,
+    MarketFillModel,
     MarketReplayEngine,
     ReplayConfig,
     estimate_event_counts,
@@ -41,6 +47,14 @@ from bmxbt.engine.replay import (
     iter_trade_events,
     load_python_strategy,
 )
+from bmxbt.engine.replay.models import Fill
+from bmxbt.engine.replay.portfolio import PortfolioState
+from bmxbt.engine.replay.market_state import MarketState
+from bmxbt.engine.replay.recorder import ReplayRecorder
+from bmxbt.engine.replay.bin_writer import build_event_bin_ms
+from bmxbt.engine.replay.perf import PerfTracker
+from bmxbt.engine.replay.engine import build_trades_from_fills
+from bmxbt.engine.replay.metrics import compute_replay_metrics
 from bmxbt.config import load_settings
 from bmxbt.io.scan import scan_lake_ts
 from bmxbt.logging_utils import configure_logging, get_logger
@@ -53,6 +67,15 @@ from bmxbt.utils import parse_datetime_range, parse_tf_to_ms, to_ms
 
 configure_logging()
 logger = get_logger(__name__)
+
+
+def _json_default(value: Any) -> object:
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except Exception:
+            return str(value)
+    return str(value)
 
 app = FastAPI(title="bmxbt API", version="0.2.0")
 app.add_middleware(
@@ -68,6 +91,135 @@ REPLAY_RUNS: Dict[str, Dict[str, object]] = {}
 
 API_VERSION = "v1"
 T = TypeVar("T")
+
+
+def _atomic_write_json(path: Path, payload: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(payload)
+    for attempt in range(3):
+        tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        tmp.write_text(data, encoding="utf-8")
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            try:
+                path.write_text(data, encoding="utf-8")
+                return
+            except PermissionError:
+                time.sleep(0.02 * (attempt + 1))
+    path.write_text(data, encoding="utf-8")
+
+
+_EVENT_BIN_HEADER_FMT = "<4sHHIQQQ"
+_EVENT_BIN_HEADER_SIZE = struct.calcsize(_EVENT_BIN_HEADER_FMT)
+
+
+def _read_event_bin_header(path: Path) -> Optional[Dict[str, int]]:
+    try:
+        with path.open("rb") as handle:
+            header = handle.read(_EVENT_BIN_HEADER_SIZE)
+        if len(header) != _EVENT_BIN_HEADER_SIZE:
+            return None
+        magic, version, depth_levels, record_size, event_count, start_ts, end_ts = struct.unpack(
+            _EVENT_BIN_HEADER_FMT, header
+        )
+    except Exception:
+        return None
+    if magic != b"BMXE":
+        return None
+    return {
+        "version": int(version),
+        "depth_levels": int(depth_levels),
+        "record_size": int(record_size),
+        "event_count": int(event_count),
+        "start_ts": int(start_ts),
+        "end_ts": int(end_ts),
+    }
+
+
+def _event_bin_complete(path: Path) -> bool:
+    header = _read_event_bin_header(path)
+    if not header or header["event_count"] <= 0:
+        return False
+    expected = _EVENT_BIN_HEADER_SIZE + header["event_count"] * header["record_size"]
+    try:
+        return path.stat().st_size >= expected
+    except FileNotFoundError:
+        return False
+
+
+_ON_TRADE_RE = re.compile(r"^\s*def\s+on_trade\s*\(", re.MULTILINE)
+_ON_SNAPSHOT_RE = re.compile(r"^\s*def\s+on_snapshot\s*\(", re.MULTILINE)
+
+
+def _strategy_needs_event_callbacks(source: str) -> bool:
+    if not source:
+        return False
+    return bool(_ON_TRADE_RE.search(source) or _ON_SNAPSHOT_RE.search(source))
+
+
+def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except Exception:
+            continue
+    return rows
+
+
+def _find_cpp_engine(repo_root: Path) -> Optional[Path]:
+    candidates = [
+        repo_root / "engine_cpp" / "build" / "replay_engine.exe",
+        repo_root / "engine_cpp" / "build" / "replay_engine",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _load_result_from_dir(run_dir: Path, timeout_s: float = 0.0) -> Optional[Dict[str, Any]]:
+    if not run_dir:
+        return None
+    candidate = run_dir / "result.json"
+    deadline = time.time() + max(timeout_s, 0.0)
+    while True:
+        if candidate.exists():
+            try:
+                return json.loads(candidate.read_text(encoding="utf-8"))
+            except Exception:
+                return None
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.1)
+
+
+def _should_use_cpp(repo_root: Path) -> bool:
+    flag = os.getenv("BMXBT_CPP_ENGINE", "auto").lower()
+    if flag in {"0", "false", "no"}:
+        return False
+    if flag in {"1", "true", "yes"}:
+        return True
+    return _find_cpp_engine(repo_root) is not None
+
+
+def _compute_drawdowns(equity_rows: List[Dict[str, Any]]) -> None:
+    peak = None
+    for row in equity_rows:
+        equity = float(row.get("equity", 0.0))
+        if peak is None or equity > peak:
+            peak = equity
+        drawdown = 0.0
+        if peak and peak > 0:
+            drawdown = (equity - peak) / peak
+        row["drawdown"] = drawdown
 
 
 class ApiResponse(BaseModel, Generic[T]):
@@ -1097,8 +1249,7 @@ def optimize_grid(request: OptimizationRequest) -> ApiResponse[OptimizationRespo
     return ApiResponse(data=payload)
 
 
-@app.post("/api/optimize/grid/stream")
-def optimize_grid_stream(request: OptimizationRequest) -> StreamingResponse:
+def _optimize_grid_stream_impl(request: OptimizationRequest) -> StreamingResponse:
     if not request.params:
         raise HTTPException(status_code=400, detail="Provide parameters for optimization")
 
@@ -1142,7 +1293,7 @@ def optimize_grid_stream(request: OptimizationRequest) -> StreamingResponse:
         completed = 0
         best_row: Optional[Dict[str, Any]] = None
 
-        yield json.dumps({"version": API_VERSION, "type": "meta", "total": total}) + "\n"
+        yield json.dumps({"version": API_VERSION, "type": "meta", "total": total}, default=_json_default) + "\n"
         try:
             for batch in iter_grid_batches(
                 param_names,
@@ -1167,7 +1318,7 @@ def optimize_grid_stream(request: OptimizationRequest) -> StreamingResponse:
                     "progress": batch.progress,
                     "best": batch.best,
                 }
-                yield json.dumps(payload) + "\n"
+                yield json.dumps(payload, default=_json_default) + "\n"
 
             yield json.dumps(
                 {
@@ -1176,23 +1327,49 @@ def optimize_grid_stream(request: OptimizationRequest) -> StreamingResponse:
                     "best": best_row,
                     "completed": completed,
                     "total": total,
-                }
+                },
+                default=_json_default,
             ) + "\n"
         except Exception as exc:
             yield json.dumps(
-                {"version": API_VERSION, "type": "error", "message": str(exc)}
+                {"version": API_VERSION, "type": "error", "message": str(exc)},
+                default=_json_default,
             ) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
 
 
-@app.post("/sweep/run")
-def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
+@app.api_route("/api/optimize/grid/stream", methods=["POST", "GET"])
+async def optimize_grid_stream(request: Request) -> StreamingResponse:
+    data: Optional[Dict[str, Any]] = None
+    if request.method == "POST":
+        try:
+            data = await request.json()
+        except Exception:
+            data = None
+    if data is None:
+        raw = request.query_params.get("request")
+        if raw:
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                raise HTTPException(status_code=400, detail="Invalid optimization request payload")
+    if data is None:
+        raise HTTPException(status_code=400, detail="Optimization request missing")
+    try:
+        parsed = OptimizationRequest.model_validate(data)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _optimize_grid_stream_impl(parsed)
+
+
+def _replay_sweep_impl(request: ReplaySweepRequest) -> StreamingResponse:
     if request.language and request.language != "python":
         raise HTTPException(status_code=400, detail="Replay sweep only supports python strategies")
     if not request.params:
         raise HTTPException(status_code=400, detail="Provide parameters for sweep")
 
+    sweep_id = f"SWEEP-{uuid.uuid4().hex[:8]}"
     param_names = [param.name for param in request.params]
     param_values = [param.values for param in request.params]
     if any(len(values) == 0 for values in param_values):
@@ -1203,6 +1380,12 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
         total *= len(values)
 
     settings = load_settings()
+    max_combos = int(os.getenv("BMXBT_SWEEP_MAX_COMBOS", "20000"))
+    if total > max_combos:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Sweep too large ({total} combos). Max allowed is {max_combos}.",
+        )
     start_dt, end_dt = parse_datetime_range(request.dataset.start, request.dataset.end)
     start_ms = to_ms(start_dt)
     end_ms = to_ms(end_dt)
@@ -1212,8 +1395,133 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
     direction = METRIC_DIRECTIONS.get(metric_key, "max")
     max_workers = max(1, (os.cpu_count() or 2) - 1)
     batch_size = 10
+    top_k = int(os.getenv("BMXBT_SWEEP_TOPK", "10"))
+    run_dir = settings.data_root / "runs" / sweep_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results_path = run_dir / "sweep_results.parquet"
+    topk_path = run_dir / "topK" / "topk.json"
+    uses_events = _strategy_needs_event_callbacks(request.strategy_source)
+    sweep_mode = (request.mode or "auto").lower()
+    use_bar_sweep = sweep_mode in {"auto", "bars", "bar", "fast"} and not uses_events
+
+    bars_rows: Optional[List[Dict[str, Any]]] = None
+    if use_bar_sweep:
+        bars_df, _ = load_market_bars(
+            settings.cache_root,
+            settings.lake_root,
+            request.dataset.symbol,
+            request.dataset.timeframe,
+            request.dataset.start,
+            request.dataset.end,
+        )
+        if bars_df.is_empty():
+            logger.info("replay_sweep_bar_fallback symbol=%s tf=%s", request.dataset.symbol, request.dataset.timeframe)
+            use_bar_sweep = False
+        else:
+            bars_rows = bars_df.sort("ts").to_dicts()
+
+    class _BarOrdersAPI:
+        def __init__(self) -> None:
+            self._orders: List[Dict[str, Any]] = []
+
+        def buy_market(self, qty: float) -> None:
+            self._orders.append({"side": "buy", "qty": qty, "type": "market"})
+
+        def sell_market(self, qty: float) -> None:
+            self._orders.append({"side": "sell", "qty": qty, "type": "market"})
+
+        def buy_limit(self, qty: float, price: float) -> None:
+            self._orders.append({"side": "buy", "qty": qty, "type": "limit", "price": price})
+
+        def sell_limit(self, qty: float, price: float) -> None:
+            self._orders.append({"side": "sell", "qty": qty, "type": "limit", "price": price})
+
+        def drain(self) -> List[Dict[str, Any]]:
+            orders = self._orders
+            self._orders = []
+            return orders
+
+    def _normalize_orders(result: Any, orders_api: _BarOrdersAPI) -> List[Dict[str, Any]]:
+        orders: List[Dict[str, Any]] = []
+        if isinstance(result, dict):
+            orders.append(result)
+        elif isinstance(result, list):
+            orders.extend([item for item in result if isinstance(item, dict)])
+        orders.extend(orders_api.drain())
+        return orders
+
+    def _apply_bar_orders(
+        orders: List[Dict[str, Any]],
+        ts: int,
+        price: float,
+        portfolio: PortfolioState,
+        recorder: ReplayRecorder,
+    ) -> None:
+        for order in orders:
+            side_raw = str(order.get("side", "")).lower()
+            if side_raw in {"buy", "long", "1"}:
+                side = 1
+            elif side_raw in {"sell", "short", "-1"}:
+                side = -1
+            else:
+                continue
+            qty = float(order.get("qty", 0))
+            if qty <= 0:
+                continue
+            order_type = str(order.get("type", "market")).lower()
+            fill_price = price
+            if order_type == "limit" and order.get("price") is not None:
+                fill_price = float(order.get("price"))
+            fee = fill_price * qty * request.fees_bps / 10_000.0
+            fill = Fill(
+                order_id="bar",
+                ts=ts,
+                side=side,
+                qty=qty,
+                price=fill_price,
+                fee=fee,
+                liquidity="taker",
+            )
+            update = portfolio.apply_fill(fill)
+            recorder.record_fill(ts, "BUY" if side > 0 else "SELL", qty, fill_price, fee, update["pnl"], update["position"])
+
+    def run_combo_bar(idx: int, values: List[Any]) -> Dict[str, Any]:
+        if bars_rows is None:
+            return {"combo_id": idx, "error": "Bars not loaded"}
+        params = dict(zip(param_names, values))
+        strategy = load_python_strategy(request.strategy_source, params)
+        portfolio = PortfolioState(cash=100_000.0)
+        recorder = ReplayRecorder(max_equity_points=2000)
+        market = MarketState(ts=start_ms)
+        orders_api = _BarOrdersAPI()
+        bars_history: List[Dict[str, Any]] = []
+        for bar in bars_rows:
+            ts = int(bar.get("ts", 0))
+            close = float(bar.get("close", 0.0))
+            market.ts = ts
+            market.last_price = close
+            bars_history.append(bar)
+            result = strategy.handle_bar(bar, market, portfolio, orders_api, bars_history)
+            orders = _normalize_orders(result, orders_api)
+            if orders:
+                _apply_bar_orders(orders, ts, close, portfolio, recorder)
+            equity = portfolio.mark(close)
+            recorder.record_equity(ts, equity)
+            recorder.record_position(ts, portfolio.position.qty, portfolio.position.avg_price, portfolio.position.unrealized_pnl)
+
+        equity_rows = recorder.equity_points
+        _compute_drawdowns(equity_rows)
+        trades = build_trades_from_fills(recorder.fills)
+        tf_ms = parse_tf_to_ms(request.dataset.timeframe)
+        metrics = compute_replay_metrics(equity_rows, trades, recorder.positions, tf_ms)
+        row = {"combo_id": idx, "params": params}
+        row.update(params)
+        row.update(metrics)
+        return row
 
     def run_combo(idx: int, values: List[Any]) -> Dict[str, Any]:
+        if use_bar_sweep:
+            return run_combo_bar(idx, values)
         params = dict(zip(param_names, values))
         config = ReplayConfig(
             symbol=request.dataset.symbol,
@@ -1224,6 +1532,8 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
             maker_fee_bps=request.maker_fee_bps,
             taker_fee_bps=request.taker_fee_bps,
             fill_model=_parse_fill_model(request.fill_model),
+            market_fill=_parse_market_fill(request.market_fill),
+            slippage_bps=request.slippage_bps,
             queue_alpha=request.queue_alpha,
             latency_ms=request.latency_ms,
             seed=request.seed,
@@ -1245,19 +1555,27 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
     def event_stream() -> Iterable[str]:
         completed = 0
         best_row: Optional[Dict[str, Any]] = None
+        all_rows: List[Dict[str, Any]] = []
+        top_rows: List[Dict[str, Any]] = []
+        start_wall = time.time()
+        last_heartbeat = start_wall
+        combo_timeout_s = float(os.getenv("BMXBT_SWEEP_COMBO_TIMEOUT_S", "600"))
         yield json.dumps(
             {
                 "version": API_VERSION,
                 "type": "meta",
+                "run_id": sweep_id,
                 "total": total,
                 "events_total": stats.trades + stats.snapshots,
-            }
+            },
+            default=_json_default,
         ) + "\n"
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures: Dict[concurrent.futures.Future, int] = {}
-            combo_iter = iter(enumerate(itertools.product(*param_values)))
-            exhausted = False
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)
+        futures: Dict[concurrent.futures.Future, tuple[int, float]] = {}
+        combo_iter = iter(enumerate(itertools.product(*param_values)))
+        exhausted = False
+        try:
             while not exhausted or futures:
                 while not exhausted and len(futures) < max_workers:
                     try:
@@ -1265,32 +1583,56 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
                     except StopIteration:
                         exhausted = True
                         break
-                    futures[executor.submit(run_combo, combo_idx, list(values))] = combo_idx
+                    futures[executor.submit(run_combo, combo_idx, list(values))] = (combo_idx, time.time())
 
                 done, _ = concurrent.futures.wait(
-                    futures.keys(), return_when=concurrent.futures.FIRST_COMPLETED
+                    futures.keys(), timeout=1.0, return_when=concurrent.futures.FIRST_COMPLETED
                 )
+                now = time.time()
                 batch: List[Dict[str, Any]] = []
-                for fut in done:
-                    futures.pop(fut, None)
-                    try:
-                        row = fut.result()
-                        batch.append(row)
-                        completed += 1
-                        metric_value = row.get(metric_key)
-                        if metric_value is not None:
-                            if best_row is None:
-                                best_row = row
-                            else:
-                                best_value = best_row.get(metric_key)
-                                if best_value is None:
+
+                if done:
+                    for fut in done:
+                        futures.pop(fut, None)
+                        try:
+                            row = fut.result()
+                            all_rows.append(row)
+                            top_rows.append(row)
+                            if len(top_rows) > max(top_k * 2, top_k):
+                                missing = float("inf") if direction == "min" else float("-inf")
+                                top_rows = sorted(
+                                    top_rows,
+                                    key=lambda r: r.get(metric_key, missing),
+                                    reverse=(direction != "min"),
+                                )[:top_k]
+                            batch.append(row)
+                            completed += 1
+                            metric_value = row.get(metric_key)
+                            if metric_value is not None:
+                                if best_row is None:
                                     best_row = row
-                                elif direction == "min" and metric_value < best_value:
-                                    best_row = row
-                                elif direction != "min" and metric_value > best_value:
-                                    best_row = row
-                    except Exception as exc:
-                        batch.append({"combo_id": -1, "error": str(exc)})
+                                else:
+                                    best_value = best_row.get(metric_key)
+                                    if best_value is None:
+                                        best_row = row
+                                    elif direction == "min" and metric_value < best_value:
+                                        best_row = row
+                                    elif direction != "min" and metric_value > best_value:
+                                        best_row = row
+                        except Exception as exc:
+                            batch.append({"combo_id": -1, "error": str(exc)})
+                            completed += 1
+
+                if combo_timeout_s > 0 and futures:
+                    timed_out = [
+                        (fut, meta)
+                        for fut, meta in futures.items()
+                        if now - meta[1] > combo_timeout_s
+                    ]
+                    for fut, (combo_idx, _) in timed_out:
+                        fut.cancel()
+                        futures.pop(fut, None)
+                        batch.append({"combo_id": combo_idx, "error": f"timeout>{int(combo_timeout_s)}s"})
                         completed += 1
 
                 if batch:
@@ -1298,25 +1640,80 @@ def replay_sweep(request: ReplaySweepRequest) -> StreamingResponse:
                         {
                             "version": API_VERSION,
                             "type": "batch",
+                            "run_id": sweep_id,
                             "runs": batch,
                             "completed": completed,
                             "total": total,
                             "progress": round((completed / total) * 100, 2) if total else 0.0,
                             "best": best_row,
-                        }
+                        },
+                        default=_json_default,
                     ) + "\n"
+
+                if now - last_heartbeat >= 1.0:
+                    yield json.dumps(
+                        {
+                            "version": API_VERSION,
+                            "type": "heartbeat",
+                            "run_id": sweep_id,
+                            "completed": completed,
+                            "total": total,
+                            "progress": round((completed / total) * 100, 2) if total else 0.0,
+                            "active": len(futures),
+                            "elapsed_s": round(now - start_wall, 2),
+                        },
+                        default=_json_default,
+                    ) + "\n"
+                    last_heartbeat = now
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+        try:
+            if all_rows:
+                pl.DataFrame(all_rows).write_parquet(results_path)
+            if top_rows:
+                topk_path.parent.mkdir(parents=True, exist_ok=True)
+                topk_path.write_text(json.dumps(top_rows, indent=2), encoding="utf-8")
+        except Exception:
+            pass
 
         yield json.dumps(
             {
                 "version": API_VERSION,
                 "type": "complete",
+                "run_id": sweep_id,
                 "best": best_row,
                 "completed": completed,
                 "total": total,
-            }
+            },
+            default=_json_default,
         ) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+@app.api_route("/sweep/run", methods=["POST", "GET"])
+async def replay_sweep(request: Request) -> StreamingResponse:
+    data: Optional[Dict[str, Any]] = None
+    if request.method == "POST":
+        try:
+            data = await request.json()
+        except Exception:
+            data = None
+    if data is None:
+        raw = request.query_params.get("request")
+        if raw:
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                raise HTTPException(status_code=400, detail="Invalid replay sweep payload")
+    if data is None:
+        raise HTTPException(status_code=400, detail="Replay sweep request missing")
+    try:
+        parsed = ReplaySweepRequest.model_validate(data)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _replay_sweep_impl(parsed)
 
 
 class OptimizationRunRequest(BaseModel):
@@ -1471,16 +1868,20 @@ class ReplayRunRequest(BaseModel):
     bar_interval: str = Field(default="1m")
     strategy_source: str = Field(default="")
     language: str = Field(default="python")
+    mode: str = Field(default="replay")
     params: Dict[str, Any] = Field(default_factory=dict)
     fees_bps: float = Field(default=2.0, ge=0)
     maker_fee_bps: Optional[float] = Field(default=None, ge=0)
     taker_fee_bps: Optional[float] = Field(default=None, ge=0)
     fill_model: str = Field(default="conservative")
+    market_fill: str = Field(default="depth")
+    slippage_bps: float = Field(default=0.0, ge=0)
     queue_alpha: float = Field(default=0.6, ge=0)
     latency_ms: int = Field(default=0, ge=0)
     seed: int = Field(default=42, ge=0)
     deterministic: bool = Field(default=True)
     max_equity_points: int = Field(default=2000, ge=100)
+    progress_interval_ms: int = Field(default=200, ge=50)
 
 
 class ReplayAbortRequest(BaseModel):
@@ -1489,6 +1890,14 @@ class ReplayAbortRequest(BaseModel):
 
 class ReplayRunData(BaseModel):
     run_id: str
+
+
+class ReplayResultsData(BaseModel):
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+    equity: List[EquityPoint] = Field(default_factory=list)
+    blotter: List[BlotterRow] = Field(default_factory=list)
+    trades: List[TradeRow] = Field(default_factory=list)
+    positions: List[PositionRow] = Field(default_factory=list)
 
 
 class ReplaySweepParam(BaseModel):
@@ -1503,10 +1912,13 @@ class ReplaySweepRequest(BaseModel):
     params: List[ReplaySweepParam]
     metric: str = Field(default="sharpe")
     bar_interval: str = Field(default="1m")
+    mode: str = Field(default="auto")
     fees_bps: float = Field(default=2.0, ge=0)
     maker_fee_bps: Optional[float] = Field(default=None, ge=0)
     taker_fee_bps: Optional[float] = Field(default=None, ge=0)
     fill_model: str = Field(default="conservative")
+    market_fill: str = Field(default="depth")
+    slippage_bps: float = Field(default=0.0, ge=0)
     queue_alpha: float = Field(default=0.6, ge=0)
     latency_ms: int = Field(default=0, ge=0)
     seed: int = Field(default=42, ge=0)
@@ -1605,12 +2017,203 @@ def _parse_fill_model(value: str) -> FillModel:
         return FillModel.CONSERVATIVE
 
 
+def _parse_market_fill(value: str) -> MarketFillModel:
+    try:
+        return MarketFillModel(value)
+    except Exception:
+        return MarketFillModel.DEPTH
+
+
+def _bar_replay_worker(run_id: str, request: ReplayRunRequest) -> None:
+    run_state = REPLAY_RUNS.get(run_id)
+    if not run_state:
+        return
+    settings = load_settings()
+    run_dir = run_state.get("run_dir") or (settings.data_root / "runs" / run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    progress_path = run_state.get("progress_path") or (run_dir / "progress.json")
+    run_state["progress_path"] = progress_path
+
+    start_dt, end_dt = parse_datetime_range(request.start, request.end)
+    start_ms = to_ms(start_dt)
+    end_ms = to_ms(end_dt)
+    bar_interval = request.bar_interval or "1m"
+
+    def write_progress(stage: str, processed: int, total: int, ts: int) -> None:
+        payload = {
+            "run_id": run_id,
+            "stage": stage,
+            "processed_events": processed,
+            "total_events_est": total,
+            "pct": round((processed / total) * 100, 2) if total else 0.0,
+            "ev_per_s": 0.0,
+            "ts": ts,
+        }
+        _atomic_write_json(Path(progress_path), payload)
+        run_state["events_processed"] = processed
+
+    write_progress("bar_init", 0, 0, int(time.time() * 1000))
+
+    try:
+        bars_df, _ = load_market_bars(
+            settings.cache_root,
+            settings.lake_root,
+            request.symbol,
+            bar_interval,
+            request.start,
+            request.end,
+        )
+    except Exception as exc:
+        run_state["status"] = "error"
+        run_state["error"] = f"Failed to load bars: {exc}"
+        write_progress("error", 0, 0, int(time.time() * 1000))
+        return
+
+    if bars_df.is_empty():
+        run_state["status"] = "error"
+        run_state["error"] = "No bars found for requested range"
+        write_progress("error", 0, 0, int(time.time() * 1000))
+        return
+
+    bars_rows = bars_df.to_dicts()
+    total = len(bars_rows)
+    run_state["total_events_est"] = total
+    write_progress("bar", 0, total, int(time.time() * 1000))
+
+    class _BarOrdersAPI:
+        def __init__(self) -> None:
+            self._orders: List[Dict[str, Any]] = []
+
+        def buy_market(self, qty: float) -> None:
+            self._orders.append({"side": "buy", "qty": qty, "type": "market"})
+
+        def sell_market(self, qty: float) -> None:
+            self._orders.append({"side": "sell", "qty": qty, "type": "market"})
+
+        def buy_limit(self, qty: float, price: float) -> None:
+            self._orders.append({"side": "buy", "qty": qty, "type": "limit", "price": price})
+
+        def sell_limit(self, qty: float, price: float) -> None:
+            self._orders.append({"side": "sell", "qty": qty, "type": "limit", "price": price})
+
+        def drain(self) -> List[Dict[str, Any]]:
+            orders = self._orders
+            self._orders = []
+            return orders
+
+    def _normalize_orders(result: Any, orders_api: _BarOrdersAPI) -> List[Dict[str, Any]]:
+        orders: List[Dict[str, Any]] = []
+        if isinstance(result, dict):
+            orders.append(result)
+        elif isinstance(result, list):
+            orders.extend([item for item in result if isinstance(item, dict)])
+        orders.extend(orders_api.drain())
+        return orders
+
+    def _apply_bar_orders(
+        orders: List[Dict[str, Any]],
+        ts: int,
+        price: float,
+        portfolio: PortfolioState,
+        recorder: ReplayRecorder,
+    ) -> None:
+        for order in orders:
+            side_raw = str(order.get("side", "")).lower()
+            if side_raw in {"buy", "long", "1"}:
+                side = 1
+            elif side_raw in {"sell", "short", "-1"}:
+                side = -1
+            else:
+                continue
+            qty = float(order.get("qty", 0))
+            if qty <= 0:
+                continue
+            order_type = str(order.get("type", "market")).lower()
+            fill_price = price
+            if order_type == "limit" and order.get("price") is not None:
+                fill_price = float(order.get("price"))
+            fee = fill_price * qty * request.fees_bps / 10_000.0
+            fill = Fill(
+                order_id="bar",
+                ts=ts,
+                side=side,
+                qty=qty,
+                price=fill_price,
+                fee=fee,
+                liquidity="taker",
+            )
+            update = portfolio.apply_fill(fill)
+            recorder.record_fill(
+                ts,
+                "BUY" if side > 0 else "SELL",
+                qty,
+                fill_price,
+                fee,
+                update["pnl"],
+                update["position"],
+            )
+
+    try:
+        strategy = load_python_strategy(request.strategy_source, request.params)
+    except Exception as exc:
+        run_state["status"] = "error"
+        run_state["error"] = f"Strategy load failed: {exc}"
+        write_progress("error", 0, total, int(time.time() * 1000))
+        return
+
+    portfolio = PortfolioState(cash=100_000.0)
+    recorder = ReplayRecorder(max_equity_points=request.max_equity_points)
+    market = MarketState(ts=start_ms)
+    orders_api = _BarOrdersAPI()
+    bars_history: List[Dict[str, Any]] = []
+
+    for idx, bar in enumerate(bars_rows, start=1):
+        ts = int(bar.get("ts") or bar.get("bar_ts") or 0)
+        close = float(bar.get("close", 0.0))
+        market.ts = ts
+        market.last_price = close
+        bars_history.append(bar)
+        result = strategy.handle_bar(bar, market, portfolio, orders_api, bars_history)
+        orders = _normalize_orders(result, orders_api)
+        if orders:
+            _apply_bar_orders(orders, ts, close, portfolio, recorder)
+        equity = portfolio.mark(close)
+        recorder.record_equity(ts, equity)
+        recorder.record_position(ts, portfolio.position.qty, portfolio.position.avg_price, portfolio.position.unrealized_pnl)
+        if idx % 250 == 0 or idx == total:
+            write_progress("bar", idx, total, int(time.time() * 1000))
+
+    equity_rows = recorder.equity_points
+    _compute_drawdowns(equity_rows)
+    trades = build_trades_from_fills(recorder.fills)
+    tf_ms = parse_tf_to_ms(bar_interval)
+    metrics = compute_replay_metrics(equity_rows, trades, recorder.positions, tf_ms)
+
+    result_payload = {
+        "run_id": run_id,
+        "metrics": metrics,
+        "equity": equity_rows,
+        "blotter": recorder.fills,
+        "trades": trades,
+        "positions": recorder.positions,
+    }
+    _atomic_write_json(run_dir / "result.json", result_payload)
+    run_state["result"] = result_payload
+    run_state["status"] = "completed"
+    write_progress("complete", total, total, int(time.time() * 1000))
+
+
 def _replay_worker(run_id: str, request: ReplayRunRequest) -> None:
     run_state = REPLAY_RUNS.get(run_id)
     if not run_state:
         return
-    queue = run_state["queue"]
     settings = load_settings()
+    run_dir = settings.data_root / "runs" / run_id
+    progress_path = run_dir / "progress.json"
+    result_path = run_dir / "result.json"
+    perf_path = run_dir / "perf.json"
+    run_state["run_dir"] = run_dir
+    run_state["progress_path"] = progress_path
     start_dt, end_dt = parse_datetime_range(request.start, request.end)
     start_ms = to_ms(start_dt)
     end_ms = to_ms(end_dt)
@@ -1626,56 +2229,357 @@ def _replay_worker(run_id: str, request: ReplayRunRequest) -> None:
         maker_fee_bps=request.maker_fee_bps,
         taker_fee_bps=request.taker_fee_bps,
         fill_model=_parse_fill_model(request.fill_model),
+        market_fill=_parse_market_fill(request.market_fill),
+        slippage_bps=request.slippage_bps,
         queue_alpha=request.queue_alpha,
         latency_ms=request.latency_ms,
         seed=request.seed,
         deterministic=request.deterministic,
         bar_interval_ms=bar_interval_ms,
         max_equity_points=request.max_equity_points,
+        progress_interval_ms=request.progress_interval_ms,
     )
 
     strategy = None
     if request.strategy_source:
         strategy = load_python_strategy(request.strategy_source, request.params)
 
-    trades_iter = iter_trade_events(settings, request.symbol, start_ms, end_ms)
-    snapshots_iter = iter_snapshot_events(settings, request.symbol, start_ms, end_ms)
-    engine = MarketReplayEngine(config, trades_iter, snapshots_iter, stats=stats, strategy=strategy)
+    perf = PerfTracker()
+
+    def timed_iter(iterator: Iterator[object]) -> Iterator[object]:
+        while True:
+            t0 = time.perf_counter()
+            try:
+                item = next(iterator)
+            except StopIteration:
+                return
+            perf.mark_decode(time.perf_counter() - t0)
+            yield item
+
+    trades_iter = timed_iter(iter_trade_events(settings, request.symbol, start_ms, end_ms))
+    snapshots_iter = timed_iter(iter_snapshot_events(settings, request.symbol, start_ms, end_ms))
+    engine = MarketReplayEngine(
+        config, trades_iter, snapshots_iter, stats=stats, strategy=strategy, perf=perf
+    )
     run_state["engine"] = engine
 
-    def emit(payload: Dict[str, Any]) -> None:
-        payload["run_id"] = run_id
-        try:
-            queue.put(payload, timeout=0.1)
-        except Exception:
-            pass
+    total_events = stats.trades + stats.snapshots
+    run_state["total_events_est"] = total_events
+    last_progress_ts = time.perf_counter()
+    last_progress_events = 0
+    progress_interval_s = max(request.progress_interval_ms / 1000.0, 0.05)
 
-    emit(
-        {
-            "type": "meta",
-            "events_total": stats.trades + stats.snapshots,
-            "trades_total": stats.trades,
-            "snapshots_total": stats.snapshots,
-            "start_ms": start_ms,
-            "end_ms": end_ms,
+    def write_progress(events: int, ts: int, stage: str = "replay") -> None:
+        nonlocal last_progress_ts, last_progress_events
+        now = time.perf_counter()
+        if now - last_progress_ts < progress_interval_s and events != 0:
+            return
+        delta_events = events - last_progress_events
+        delta_time = max(now - last_progress_ts, 1e-6)
+        ev_per_s = round(delta_events / delta_time, 2)
+        payload = {
+            "run_id": run_id,
+            "stage": stage,
+            "processed_events": events,
+            "total_events_est": total_events,
+            "pct": round((events / total_events) * 100, 2) if total_events else 0.0,
+            "ev_per_s": ev_per_s,
+            "ts": ts,
         }
-    )
+        t0 = time.perf_counter()
+        _atomic_write_json(progress_path, payload)
+        perf.mark_sink(time.perf_counter() - t0)
+        perf.mark_progress_write()
+        last_progress_ts = now
+        last_progress_events = events
+        run_state["events_processed"] = events
+
+    def emit(payload: Dict[str, Any]) -> None:
+        event_type = payload.get("type")
+        if event_type == "progress":
+            write_progress(
+                int(payload.get("events", 0)),
+                int(payload.get("ts", 0)),
+                stage="replay",
+            )
+
+    write_progress(0, start_ms, stage="init")
 
     try:
         result = engine.run(emit=emit)
     except Exception as exc:
-        emit({"type": "error", "message": str(exc)})
+        run_state["error"] = str(exc)
+        write_progress(perf.events_processed, int(time.time() * 1000), stage="error")
         run_state["status"] = "error"
+        perf.finish()
+        t0 = time.perf_counter()
+        _atomic_write_json(perf_path, perf.to_dict())
+        perf.mark_sink(time.perf_counter() - t0)
         return
 
     run_state["result"] = result
-    emit(
-        {
-            "type": "complete",
-            "metrics": result.metrics,
-            "events_processed": result.events_processed,
+    write_progress(result.events_processed, int(time.time() * 1000), stage="complete")
+    run_state["status"] = "completed"
+    perf.finish()
+    t0 = time.perf_counter()
+    _atomic_write_json(perf_path, perf.to_dict())
+    perf.mark_sink(time.perf_counter() - t0)
+
+    result_payload = {
+        "run_id": run_id,
+        "metrics": result.metrics,
+        "equity": result.equity,
+        "blotter": result.blotter,
+        "trades": result.trades,
+        "positions": result.positions,
+    }
+    t0 = time.perf_counter()
+    _atomic_write_json(result_path, result_payload)
+    perf.mark_sink(time.perf_counter() - t0)
+    logger.info("replay_perf run_id=%s %s", run_id, perf.to_dict())
+
+
+def _cpp_worker(run_id: str, request: ReplayRunRequest) -> None:
+    run_state = REPLAY_RUNS.get(run_id)
+    if not run_state:
+        return
+    settings = load_settings()
+    repo_root = Path(__file__).resolve().parents[4]
+    cpp_engine = _find_cpp_engine(repo_root)
+    if not cpp_engine:
+        run_state["status"] = "error"
+        run_state["error"] = "C++ engine binary not found"
+        return
+
+    run_dir = run_state.get("run_dir") or (settings.data_root / "runs" / run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    progress_path = run_state.get("progress_path") or (run_dir / "progress.json")
+    run_state["progress_path"] = progress_path
+
+    start_dt, end_dt = parse_datetime_range(request.start, request.end)
+    start_ms = to_ms(start_dt)
+    end_ms = to_ms(end_dt)
+    bar_interval_ms = parse_tf_to_ms(request.bar_interval) if request.bar_interval else 60_000
+    stats = estimate_event_counts(settings, request.symbol, start_ms, end_ms)
+    total_events = stats.trades + stats.snapshots
+    run_state["total_events_est"] = total_events
+
+    last_progress_ts = time.perf_counter()
+    last_progress_events = 0
+
+    def write_progress(stage: str, processed: int, ts: int) -> None:
+        nonlocal last_progress_ts, last_progress_events
+        now = time.perf_counter()
+        delta_events = processed - last_progress_events
+        delta_time = max(now - last_progress_ts, 1e-6)
+        ev_per_s = round(delta_events / delta_time, 2) if processed else 0.0
+        payload = {
+            "run_id": run_id,
+            "stage": stage,
+            "processed_events": processed,
+            "total_events_est": total_events,
+            "pct": round((processed / total_events) * 100, 2) if total_events else 0.0,
+            "ev_per_s": ev_per_s,
+            "ts": ts,
         }
+        _atomic_write_json(progress_path, payload)
+        last_progress_ts = now
+        last_progress_events = processed
+        run_state["events_processed"] = processed
+
+    write_progress("init", 0, start_ms)
+
+    events_dir = settings.data_root / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    start_tag = start_dt.strftime("%Y%m%d")
+    end_tag = end_dt.strftime("%Y%m%d")
+    event_bin = events_dir / f"{request.symbol}_{start_tag}_{end_tag}_d{settings.depth_levels}.bin"
+    run_state["event_bin"] = event_bin
+
+    if event_bin.exists() and not _event_bin_complete(event_bin):
+        logger.warning("event_bin_incomplete rebuild path=%s", event_bin)
+    if not event_bin.exists() or not _event_bin_complete(event_bin):
+        write_progress("build", 0, start_ms)
+        last_build_emit = [time.perf_counter()]
+
+        def build_cb(count: int) -> None:
+            now = time.perf_counter()
+            if now - last_build_emit[0] < 0.5 and count:
+                return
+            write_progress("build", count, int(time.time() * 1000))
+            last_build_emit[0] = now
+
+        try:
+            count = build_event_bin_ms(
+                settings,
+                request.symbol,
+                start_ms,
+                end_ms,
+                event_bin,
+                progress_cb=build_cb,
+                progress_every=250_000,
+            )
+            write_progress("build_complete", count, int(time.time() * 1000))
+            if count == 0:
+                run_state["status"] = "error"
+                run_state["error"] = "No events found for requested range"
+                write_progress("error", 0, int(time.time() * 1000))
+                return
+        except Exception as exc:
+            run_state["status"] = "error"
+            run_state["error"] = str(exc)
+            write_progress("error", 0, int(time.time() * 1000))
+            return
+
+    bridge_proc = None
+    if request.strategy_source:
+        bridge_dir = run_dir / "bridge"
+        bridge_dir.mkdir(parents=True, exist_ok=True)
+        bridge_config = {
+            "bar_feed": str(bridge_dir / "bar_feed.jsonl"),
+            "orders_out": str(bridge_dir / "orders.json"),
+            "strategy_source": request.strategy_source,
+            "params": request.params or {},
+        }
+        bridge_path = bridge_dir / "bridge.json"
+        _atomic_write_json(bridge_path, bridge_config)
+        env = os.environ.copy()
+        env["PYTHONPATH"] = os.pathsep.join(
+            [str(repo_root / "backend" / "py" / "src"), env.get("PYTHONPATH", "")]
+        ).strip(os.pathsep)
+        bridge_log = (bridge_dir / "bridge.log").open("a", encoding="utf-8")
+        bridge_proc = subprocess.Popen(
+            [sys.executable, "-m", "bmxbt.strategy_bridge", "--config", str(bridge_path)],
+            cwd=repo_root,
+            env=env,
+            stdout=bridge_log,
+            stderr=subprocess.STDOUT,
+        )
+        run_state["bridge_process"] = bridge_proc
+
+    cmd = [
+        str(cpp_engine),
+        "--input",
+        str(event_bin),
+        "--output",
+        str(run_dir),
+        "--bar-interval-ms",
+        str(bar_interval_ms),
+        "--progress-interval-ms",
+        str(request.progress_interval_ms),
+        "--fees-bps",
+        str(request.fees_bps),
+        "--fill-model",
+        str(request.fill_model),
+        "--market-fill",
+        str(request.market_fill),
+        "--slippage-bps",
+        str(request.slippage_bps),
+        "--queue-alpha",
+        str(request.queue_alpha),
+        "--latency-ms",
+        str(request.latency_ms),
+        "--seed",
+        str(request.seed),
+        "--deterministic",
+        str(bool(request.deterministic)).lower(),
+        "--run-id",
+        run_id,
+    ]
+    if os.getenv("BMXBT_CPP_MMAP", "1").lower() not in {"0", "false", "no"}:
+        cmd.append("--mmap")
+    if request.strategy_source:
+        cmd += ["--python-bridge", str(run_dir / "bridge")]
+
+    log_path = run_dir / "engine.log"
+    log_handle = log_path.open("a", encoding="utf-8")
+    proc = subprocess.Popen(
+        cmd,
+        cwd=repo_root,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
     )
+    run_state["process"] = proc
+    run_state["log_path"] = log_path
+
+    started = time.perf_counter()
+    proc.wait()
+    elapsed = time.perf_counter() - started
+    if bridge_proc and bridge_proc.poll() is None:
+        try:
+            bridge_proc.terminate()
+        except Exception:
+            pass
+
+    if proc.returncode != 0:
+        run_state["status"] = "error"
+        run_state["error"] = f"C++ engine exit={proc.returncode}"
+        return
+
+    equity_rows = _read_jsonl(run_dir / "equity.jsonl")
+    blotter_rows = _read_jsonl(run_dir / "blotter.jsonl")
+    _compute_drawdowns(equity_rows)
+    positions: List[Dict[str, Any]] = []
+    if blotter_rows:
+        portfolio = PortfolioState(cash=100_000.0)
+        for row in blotter_rows:
+            side_raw = str(row.get("side", "")).upper()
+            side = 1 if side_raw == "BUY" else -1
+            fill = Fill(
+                order_id="cpp",
+                ts=int(row.get("ts", 0)),
+                side=side,
+                qty=float(row.get("qty", 0.0)),
+                price=float(row.get("price", 0.0)),
+                fee=float(row.get("fee", 0.0)),
+                liquidity="taker",
+            )
+            update = portfolio.apply_fill(fill)
+            row["pnl"] = update["pnl"]
+            row["position"] = update["position"]
+            portfolio.mark(fill.price)
+            positions.append(
+                {
+                    "ts": fill.ts,
+                    "position_qty": portfolio.position.qty,
+                    "avg_price": portfolio.position.avg_price,
+                    "unrealized_pnl": portfolio.position.unrealized_pnl,
+                }
+            )
+    trades = build_trades_from_fills(blotter_rows)
+    metrics = compute_replay_metrics(equity_rows, trades, positions, bar_interval_ms)
+    metrics_path = run_dir / "metrics.json"
+    if metrics_path.exists():
+        try:
+            metrics_cpp = json.loads(metrics_path.read_text(encoding="utf-8"))
+            if isinstance(metrics_cpp, dict):
+                metrics = {**metrics_cpp, **metrics}
+        except Exception:
+            pass
+
+    result_payload = {
+        "run_id": run_id,
+        "metrics": metrics,
+        "equity": equity_rows,
+        "blotter": blotter_rows,
+        "trades": trades,
+        "positions": positions,
+    }
+    _atomic_write_json(run_dir / "result.json", result_payload)
+
+    perf_path = run_dir / "perf.json"
+    perf_payload = {}
+    if perf_path.exists():
+        try:
+            perf_payload = json.loads(perf_path.read_text(encoding="utf-8"))
+        except Exception:
+            perf_payload = {}
+    perf_payload.setdefault("engine", "cpp")
+    perf_payload.setdefault("events_processed", len(equity_rows))
+    perf_payload["elapsed_s"] = round(elapsed, 6)
+    _atomic_write_json(perf_path, perf_payload)
+
+    run_state["result"] = result_payload
     run_state["status"] = "completed"
 
 
@@ -1684,15 +2588,93 @@ def replay_run(request: ReplayRunRequest) -> ApiResponse[ReplayRunData]:
     if request.language and request.language != "python":
         raise HTTPException(status_code=400, detail="Replay engine only supports python strategies")
     run_id = f"REPLAY-{uuid.uuid4().hex[:8]}"
+    settings = load_settings()
+    run_dir = settings.data_root / "runs" / run_id
     REPLAY_RUNS[run_id] = {
         "status": "running",
         "queue": Queue(maxsize=2000),
         "engine": None,
         "result": None,
+        "run_dir": run_dir,
+        "progress_path": run_dir / "progress.json",
     }
-    thread = threading.Thread(target=_replay_worker, args=(run_id, request), daemon=True)
-    REPLAY_RUNS[run_id]["thread"] = thread
-    thread.start()
+    repo_root = Path(__file__).resolve().parents[4]
+    use_cpp = _should_use_cpp(repo_root)
+    strategy_needs_events = False
+    if request.strategy_source and request.language == "python":
+        strategy_needs_events = _strategy_needs_event_callbacks(request.strategy_source)
+        if strategy_needs_events:
+            use_cpp = False
+            logger.info("replay_force_python_event_callbacks run_id=%s", run_id)
+    mode = (request.mode or "replay").lower()
+    if mode in {"bar", "auto"} and request.strategy_source:
+        if mode == "bar" or (mode == "auto" and not strategy_needs_events):
+            use_cpp = False
+            thread = threading.Thread(target=_bar_replay_worker, args=(run_id, request), daemon=True)
+            REPLAY_RUNS[run_id]["thread"] = thread
+            thread.start()
+            payload = ReplayRunData(run_id=run_id)
+            return ApiResponse(data=payload)
+    if use_cpp:
+        thread = threading.Thread(target=_cpp_worker, args=(run_id, request), daemon=True)
+        REPLAY_RUNS[run_id]["thread"] = thread
+        thread.start()
+    else:
+        use_subprocess = os.getenv("BMXBT_REPLAY_SUBPROCESS", "").lower() in {"1", "true", "yes"}
+        if use_subprocess:
+            run_dir.mkdir(parents=True, exist_ok=True)
+            request_payload = request.model_dump()
+            request_payload["run_id"] = run_id
+            request_path = run_dir / "request.json"
+            _atomic_write_json(request_path, request_payload)
+            env = os.environ.copy()
+            env["PYTHONPATH"] = os.pathsep.join(
+                [str(repo_root / "backend" / "py" / "src"), env.get("PYTHONPATH", "")]
+            ).strip(os.pathsep)
+            log_path = run_dir / "engine.log"
+            log_handle = log_path.open("a", encoding="utf-8")
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "bmxbt.engine.replay.cli",
+                    "--config",
+                    str(request_path),
+                    "--run-id",
+                    run_id,
+                ],
+                cwd=repo_root,
+                env=env,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+            )
+            REPLAY_RUNS[run_id]["process"] = proc
+            REPLAY_RUNS[run_id]["log_path"] = log_path
+
+            def _watch_process() -> None:
+                proc.wait()
+                run_state = REPLAY_RUNS.get(run_id)
+                if not run_state:
+                    return
+                if proc.returncode == 0:
+                    run_state["status"] = "completed"
+                else:
+                    run_state["status"] = "error"
+                    run_state["error"] = f"replay subprocess exit={proc.returncode}"
+                result_path = run_dir / "result.json"
+                if result_path.exists():
+                    try:
+                        run_state["result"] = json.loads(result_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+
+            watcher = threading.Thread(target=_watch_process, daemon=True)
+            REPLAY_RUNS[run_id]["thread"] = watcher
+            watcher.start()
+        else:
+            thread = threading.Thread(target=_replay_worker, args=(run_id, request), daemon=True)
+            REPLAY_RUNS[run_id]["thread"] = thread
+            thread.start()
     payload = ReplayRunData(run_id=run_id)
     return ApiResponse(data=payload)
 
@@ -1705,12 +2687,27 @@ def replay_abort(request: ReplayAbortRequest) -> ApiResponse[HealthStatus]:
     engine = run_state.get("engine")
     if engine:
         engine.cancel()
+    proc = run_state.get("process")
+    if proc and proc.poll() is None:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
     run_state["status"] = "aborted"
-    queue = run_state["queue"]
-    try:
-        queue.put({"type": "aborted", "run_id": request.run_id}, timeout=0.1)
-    except Exception:
-        pass
+    progress_path = run_state.get("progress_path")
+    if progress_path:
+        _atomic_write_json(
+            Path(progress_path),
+            {
+                "run_id": request.run_id,
+                "stage": "aborted",
+                "processed_events": run_state.get("events_processed", 0),
+                "total_events_est": run_state.get("total_events_est", 0),
+                "pct": 0.0,
+                "ev_per_s": 0.0,
+                "ts": int(time.time() * 1000),
+            },
+        )
     return ApiResponse(data=HealthStatus(status="aborted"))
 
 
@@ -1719,44 +2716,83 @@ def replay_stream(run_id: str) -> StreamingResponse:
     run_state = REPLAY_RUNS.get(run_id)
     if not run_state:
         raise HTTPException(status_code=404, detail="Run not found")
-    queue: Queue = run_state["queue"]
+    progress_path = run_state.get("progress_path")
 
     def event_stream() -> Iterable[str]:
         sent_terminal = False
+        last_progress: Optional[Dict[str, Any]] = None
         while True:
-            try:
-                payload = queue.get(timeout=1.0)
-            except Empty:
-                status = run_state.get("status")
-                if status in {"completed", "aborted", "error"} and not sent_terminal:
-                    payload = {"run_id": run_id}
-                    if status == "completed":
-                        result = run_state.get("result")
-                        payload.update(
-                            {
-                                "type": "complete",
-                                "metrics": getattr(result, "metrics", {}),
-                                "events_processed": getattr(result, "events_processed", 0),
-                            }
-                        )
-                    elif status == "aborted":
-                        payload["type"] = "aborted"
-                    else:
-                        payload.update({"type": "error", "message": "Replay failed"})
-                    event_type = payload["type"]
-                    yield f"event: {event_type}\ndata: {json.dumps(payload)}\n\n"
-                    sent_terminal = True
-                    break
-                yield "event: ping\ndata: {}\n\n"
-                continue
-            event_type = payload.get("type", "message")
-            payload.setdefault("run_id", run_id)
-            yield f"event: {event_type}\ndata: {json.dumps(payload)}\n\n"
-            if event_type in {"complete", "aborted", "error"}:
+            if progress_path and Path(progress_path).exists():
+                try:
+                    payload = json.loads(Path(progress_path).read_text(encoding="utf-8"))
+                except Exception:
+                    payload = None
+                if payload and payload != last_progress:
+                    last_progress = payload
+                    yield f"event: progress\ndata: {json.dumps(payload)}\n\n"
+
+            status = run_state.get("status")
+            if status in {"completed", "aborted", "error"} and not sent_terminal:
+                payload = {"run_id": run_id}
+                if status == "completed":
+                    result = run_state.get("result")
+                    payload.update(
+                        {
+                            "type": "complete",
+                            "metrics": getattr(result, "metrics", {}),
+                            "events_processed": getattr(result, "events_processed", 0),
+                            "result_url": f"/replay/results?run_id={run_id}",
+                        }
+                    )
+                elif status == "aborted":
+                    payload["type"] = "aborted"
+                else:
+                    payload.update(
+                        {"type": "error", "message": run_state.get("error", "Replay failed")}
+                    )
+                event_type = payload["type"]
+                yield f"event: {event_type}\ndata: {json.dumps(payload)}\n\n"
                 sent_terminal = True
                 break
 
+            time.sleep(0.2)
+
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.get(
+    "/replay/results",
+    response_model=ApiResponse[ReplayResultsData],
+    response_model_exclude_none=True,
+)
+def replay_results(run_id: str) -> ApiResponse[ReplayResultsData]:
+    run_state = REPLAY_RUNS.get(run_id)
+    result = run_state.get("result") if run_state else None
+    if result is None and run_state:
+        result_path = run_state.get("run_dir")
+        if result_path:
+            result = _load_result_from_dir(Path(result_path), timeout_s=5.0)
+    if result is None and run_state is None:
+        settings = load_settings()
+        result = _load_result_from_dir(settings.data_root / "runs" / run_id)
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Replay results not found")
+
+    metrics = result.metrics if hasattr(result, "metrics") else result.get("metrics", {})
+    equity = result.equity if hasattr(result, "equity") else result.get("equity", [])
+    blotter = result.blotter if hasattr(result, "blotter") else result.get("blotter", [])
+    trades = result.trades if hasattr(result, "trades") else result.get("trades", [])
+    positions = result.positions if hasattr(result, "positions") else result.get("positions", [])
+
+    payload = ReplayResultsData(
+        metrics=metrics,
+        equity=[EquityPoint(**row) for row in equity],
+        blotter=[BlotterRow(**row) for row in blotter],
+        trades=[TradeRow(**row) for row in trades],
+        positions=[PositionRow(**row) for row in positions],
+    )
+    return ApiResponse(data=payload)
 
 
 class StrategyRunRequest(BaseModel):

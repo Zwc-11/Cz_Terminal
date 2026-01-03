@@ -52,6 +52,22 @@ export default function RunControls({ value, onChange, onRun, onStop, running })
             <option value="4h">4h</option>
           </select>
         </label>
+        <label>
+          Decision Interval
+          <select
+            value={value.decisionInterval || value.tf}
+            onChange={(event) => update({ decisionInterval: event.target.value })}
+          >
+            <option value="1s">1s</option>
+            <option value="5s">5s</option>
+            <option value="15s">15s</option>
+            <option value="1m">1m</option>
+            <option value="5m">5m</option>
+            <option value="15m">15m</option>
+            <option value="1h">1h</option>
+            <option value="4h">4h</option>
+          </select>
+        </label>
       </div>
       <div className="run-controls__row">
         <label>
@@ -68,9 +84,11 @@ export default function RunControls({ value, onChange, onRun, onStop, running })
             value={value.slippageModel}
             onChange={(event) => update({ slippageModel: event.target.value })}
           >
-            <option value="none">None</option>
-            <option value="bps">BPS</option>
+            <option value="none">Top (no slippage)</option>
+            <option value="mid">Mid</option>
+            <option value="top">Top</option>
             <option value="depth">Depth</option>
+            <option value="bps">BPS</option>
           </select>
         </label>
         {value.slippageModel === 'bps' && (
@@ -122,7 +140,7 @@ export default function RunControls({ value, onChange, onRun, onStop, running })
           </button>
         </div>
         <div className="run-controls__status">
-          <span>Run: {runState.id}</span>
+          <span>Run: {runState.id} {runState.stage ? `(${runState.stage})` : ''}</span>
           <span>{runState.progress}%</span>
           <span>{runState.eventsPerSec} ev/s</span>
         </div>

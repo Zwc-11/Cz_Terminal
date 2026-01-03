@@ -1,0 +1,844 @@
+{
+  "partitions": [
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-01",
+      "rows": 27160,
+      "row_offset": 0,
+      "min_ts": 1761955209000,
+      "max_ts": 1762041570000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35773
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-02",
+      "rows": 27270,
+      "row_offset": 27160,
+      "min_ts": 1762041609000,
+      "max_ts": 1762127973000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35833
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-03",
+      "rows": 26990,
+      "row_offset": 54430,
+      "min_ts": 1762128010000,
+      "max_ts": 1762214372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35714
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-04",
+      "rows": 26980,
+      "row_offset": 81420,
+      "min_ts": 1762214409000,
+      "max_ts": 1762300770000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35688
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-05",
+      "rows": 27160,
+      "row_offset": 108400,
+      "min_ts": 1762300810000,
+      "max_ts": 1762387170000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35768
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-06",
+      "rows": 27350,
+      "row_offset": 135560,
+      "min_ts": 1762387210000,
+      "max_ts": 1762473573000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35861
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-07",
+      "rows": 27570,
+      "row_offset": 162910,
+      "min_ts": 1762473610000,
+      "max_ts": 1762559970000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35947
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-08",
+      "rows": 27150,
+      "row_offset": 190480,
+      "min_ts": 1762560010000,
+      "max_ts": 1762646372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35779
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-09",
+      "rows": 27460,
+      "row_offset": 217630,
+      "min_ts": 1762646410000,
+      "max_ts": 1762732770000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35917
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-10",
+      "rows": 27400,
+      "row_offset": 245090,
+      "min_ts": 1762732810000,
+      "max_ts": 1762819171000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35879
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-11",
+      "rows": 27360,
+      "row_offset": 272490,
+      "min_ts": 1762819210000,
+      "max_ts": 1762905573000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35858
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-12",
+      "rows": 27150,
+      "row_offset": 299850,
+      "min_ts": 1762905610000,
+      "max_ts": 1762991972000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35761
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-13",
+      "rows": 26880,
+      "row_offset": 327000,
+      "min_ts": 1762992010000,
+      "max_ts": 1763078372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35649
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-14",
+      "rows": 26750,
+      "row_offset": 353880,
+      "min_ts": 1763078410000,
+      "max_ts": 1763164772000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35595
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-15",
+      "rows": 27350,
+      "row_offset": 380630,
+      "min_ts": 1763164810000,
+      "max_ts": 1763251171000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35867
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-16",
+      "rows": 27250,
+      "row_offset": 407980,
+      "min_ts": 1763251209000,
+      "max_ts": 1763337572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35827
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-17",
+      "rows": 26770,
+      "row_offset": 435230,
+      "min_ts": 1763337610000,
+      "max_ts": 1763423970000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35599
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-18",
+      "rows": 26680,
+      "row_offset": 462000,
+      "min_ts": 1763424010000,
+      "max_ts": 1763510372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35553
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-19",
+      "rows": 27120,
+      "row_offset": 488680,
+      "min_ts": 1763510410000,
+      "max_ts": 1763596770000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35761
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-20",
+      "rows": 27000,
+      "row_offset": 515800,
+      "min_ts": 1763596809000,
+      "max_ts": 1763683172000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35730
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-21",
+      "rows": 27180,
+      "row_offset": 542800,
+      "min_ts": 1763683209000,
+      "max_ts": 1763769572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35815
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-22",
+      "rows": 27210,
+      "row_offset": 569980,
+      "min_ts": 1763769610000,
+      "max_ts": 1763855972000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35832
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-23",
+      "rows": 26790,
+      "row_offset": 597190,
+      "min_ts": 1763856010000,
+      "max_ts": 1763942371000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35643
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-24",
+      "rows": 26950,
+      "row_offset": 623980,
+      "min_ts": 1763942410000,
+      "max_ts": 1764028772000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35704
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-25",
+      "rows": 27150,
+      "row_offset": 650930,
+      "min_ts": 1764028811000,
+      "max_ts": 1764115172000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35791
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-26",
+      "rows": 26570,
+      "row_offset": 678080,
+      "min_ts": 1764115211000,
+      "max_ts": 1764201572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35535
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-27",
+      "rows": 27000,
+      "row_offset": 704650,
+      "min_ts": 1764201610000,
+      "max_ts": 1764287911000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35726
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-28",
+      "rows": 27190,
+      "row_offset": 731650,
+      "min_ts": 1764288070000,
+      "max_ts": 1764374372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35815
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-29",
+      "rows": 26980,
+      "row_offset": 758840,
+      "min_ts": 1764374411000,
+      "max_ts": 1764460772000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35713
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-11-30",
+      "rows": 26970,
+      "row_offset": 785820,
+      "min_ts": 1764460811000,
+      "max_ts": 1764547172000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35724
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-01",
+      "rows": 27380,
+      "row_offset": 812790,
+      "min_ts": 1764547211000,
+      "max_ts": 1764633572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35899
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-02",
+      "rows": 27230,
+      "row_offset": 840170,
+      "min_ts": 1764633611000,
+      "max_ts": 1764719971000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35818
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-03",
+      "rows": 27230,
+      "row_offset": 867400,
+      "min_ts": 1764720011000,
+      "max_ts": 1764806372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35852
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-04",
+      "rows": 28010,
+      "row_offset": 894630,
+      "min_ts": 1764806411000,
+      "max_ts": 1764892773000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36174
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-05",
+      "rows": 28770,
+      "row_offset": 922640,
+      "min_ts": 1764892810000,
+      "max_ts": 1764979171000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36514
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-06",
+      "rows": 28590,
+      "row_offset": 951410,
+      "min_ts": 1764979209000,
+      "max_ts": 1765065572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36432
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-07",
+      "rows": 28570,
+      "row_offset": 980000,
+      "min_ts": 1765065609000,
+      "max_ts": 1765151971000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36425
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-08",
+      "rows": 28800,
+      "row_offset": 1008570,
+      "min_ts": 1765152009000,
+      "max_ts": 1765238371000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36540
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-09",
+      "rows": 28600,
+      "row_offset": 1037370,
+      "min_ts": 1765238410000,
+      "max_ts": 1765324771000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36438
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-10",
+      "rows": 28580,
+      "row_offset": 1065970,
+      "min_ts": 1765324809000,
+      "max_ts": 1765411172000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36424
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-11",
+      "rows": 27890,
+      "row_offset": 1094550,
+      "min_ts": 1765411209000,
+      "max_ts": 1765497572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36119
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-12",
+      "rows": 26950,
+      "row_offset": 1122440,
+      "min_ts": 1765497609000,
+      "max_ts": 1765583971000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35718
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-13",
+      "rows": 27310,
+      "row_offset": 1149390,
+      "min_ts": 1765584009000,
+      "max_ts": 1765670372000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35862
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-14",
+      "rows": 27330,
+      "row_offset": 1176700,
+      "min_ts": 1765670458000,
+      "max_ts": 1765756772000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35878
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-15",
+      "rows": 27350,
+      "row_offset": 1204030,
+      "min_ts": 1765756809000,
+      "max_ts": 1765843173000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35890
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-16",
+      "rows": 27270,
+      "row_offset": 1231380,
+      "min_ts": 1765843209000,
+      "max_ts": 1765929572000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35855
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-17",
+      "rows": 27600,
+      "row_offset": 1258650,
+      "min_ts": 1765929609000,
+      "max_ts": 1766015971000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35989
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-18",
+      "rows": 27590,
+      "row_offset": 1286250,
+      "min_ts": 1766016009000,
+      "max_ts": 1766102371000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35985
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-19",
+      "rows": 27380,
+      "row_offset": 1313840,
+      "min_ts": 1766102410000,
+      "max_ts": 1766188772000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35893
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-20",
+      "rows": 27350,
+      "row_offset": 1341220,
+      "min_ts": 1766188809000,
+      "max_ts": 1766275170000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35881
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-21",
+      "rows": 27730,
+      "row_offset": 1368570,
+      "min_ts": 1766275209000,
+      "max_ts": 1766361573000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 36051
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-22",
+      "rows": 27190,
+      "row_offset": 1396300,
+      "min_ts": 1766361610000,
+      "max_ts": 1766447971000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35807
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-23",
+      "rows": 27510,
+      "row_offset": 1423490,
+      "min_ts": 1766448009000,
+      "max_ts": 1766534252000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35962
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-24",
+      "rows": 27290,
+      "row_offset": 1451000,
+      "min_ts": 1766534409000,
+      "max_ts": 1766620770000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35849
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-25",
+      "rows": 27530,
+      "row_offset": 1478290,
+      "min_ts": 1766620810000,
+      "max_ts": 1766707173000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35942
+      }
+    },
+    {
+      "dataset": "bookDepth",
+      "symbol": "BTCUSDT",
+      "date": "2025-12-26",
+      "rows": 27500,
+      "row_offset": 1505820,
+      "min_ts": 1766707209000,
+      "max_ts": 1766793571000,
+      "files": [
+        "part-0000.parquet"
+      ],
+      "file_sizes": {
+        "part-0000.parquet": 35943
+      }
+    }
+  ]
+}

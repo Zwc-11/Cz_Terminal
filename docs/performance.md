@@ -14,10 +14,19 @@ Replay uses streaming iterators over parquet partitions:
 
 ## Streaming Output
 
-Replay streams incremental updates:
-- `progress` events every ~5k events
-- `equity` samples downsampled to a max point budget
-- `fill` events for blotter updates
+Replay uses file-based progress heartbeats:
+- `data/runs/<run_id>/progress.json` updated every 100-250ms
+- SSE polls the progress file and emits `progress` only
+- No per-event UI streaming (prevents backpressure)
+
+Artifacts are written on completion:
+- `data/runs/<run_id>/result.json` (metrics, equity, blotter, trades)
+- `data/runs/<run_id>/perf.json` (decode/replay/strategy/sink timings + RSS)
+
+## C++ Fast Path
+
+- The replay engine can memory-map binary event streams with `--mmap`.
+- Split trade/snapshot binaries can be merged in-engine with `--trades/--snapshots`.
 
 ## Sweep Optimization
 
@@ -25,12 +34,13 @@ Replay sweeps:
 - Use a worker pool capped at CPU cores - 1
 - Stream results in batches
 - Avoid storing per-combo trade lists
+- Persist `sweep_results.parquet` + `topK/topk.json`
 
 ## Benchmarks
 
 Run the replay benchmark:
 ```
-python backend/py/scripts/bench_replay.py --symbol BTCUSDT --start 2025-01-01 --end 2025-01-02
+python backend/py/scripts/bench_replay.py --symbol BTCUSDT --start 2025-11-01 --end 2025-11-02
 ```
 
 The script prints events/sec and run time to help size hardware.

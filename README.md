@@ -20,11 +20,28 @@ Open two terminals from the repo root.
 
 Terminal A (backend, PowerShell):
 ```powershell
-python -m venv .venv
+# 1) make sure you're in the repo root
+cd E:\Cz_Terminal
+
+# 2) delete the broken venv
+Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
+
+# 3) create venv with Windows Python 3.11
+py -3.11 -m venv .venv
+
+# 4) activate it
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e backend/py[dev]
+
+# 5) upgrade installer tools + install backend deps
+python -m pip install -U pip setuptools wheel
+python -m pip install -e backend\py[dev]
+
+# 6) verify pydantic_core loads
+python -c "import pydantic_core; print('pydantic_core OK')"
+
+# 7) run backend
 python -m uvicorn bmxbt.api:app --host 127.0.0.1 --port 8000
-```
+
 
 Terminal A (backend, bash):
 ```bash

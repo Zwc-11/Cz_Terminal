@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
+import time
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
 
 from bmxbt.engine.replay.event_stream import EventStreamStats, merge_event_stream
@@ -8,6 +10,7 @@ from bmxbt.engine.replay.execution import ExecutionEngine
 from bmxbt.engine.replay.market_state import BookLevel, MarketState
 from bmxbt.engine.replay.metrics import compute_replay_metrics
 from bmxbt.engine.replay.models import Fill, OrderType, ReplayConfig, SnapshotEvent, TradeEvent
+from bmxbt.engine.replay.perf import PerfTracker
 from bmxbt.engine.replay.portfolio import PortfolioState
 from bmxbt.engine.replay.recorder import ReplayRecorder
 
@@ -52,22 +55,95 @@ class StrategyAdapter:
         self.on_snapshot = env.get("on_snapshot")
         self.on_bar = env.get("on_bar")
         self.on_init = env.get("on_init")
+        self._sig_cache: Dict[Callable[..., Any], Optional[inspect.Signature]] = {}
+
+    def _call(self, fn: Callable[..., Any], args: List[Any]) -> None:
+        try:
+            sig = self._sig_cache.get(fn)
+            if sig is None:
+                sig = inspect.signature(fn)
+                self._sig_cache[fn] = sig
+        except (TypeError, ValueError):
+            fn(*args)
+            return
+
+        params = list(sig.parameters.values())
+        if not params:
+            fn()
+            return
+        if any(param.kind == param.VAR_POSITIONAL for param in params):
+            fn(*args)
+            return
+
+        positional = [
+            param
+            for param in params
+            if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD)
+        ]
+        max_args = len(positional)
+        if max_args <= 0:
+            fn()
+            return
+        fn(*args[:max_args])
+
+    def _call_bar(
+        self,
+        fn: Callable[..., Any],
+        bar: Dict[str, Any],
+        market: MarketState,
+        portfolio: PortfolioState,
+        orders: OrdersAPI,
+        bars_history: Optional[List[Dict[str, Any]]] = None,
+    ) -> Any:
+        try:
+            sig = self._sig_cache.get(fn)
+            if sig is None:
+                sig = inspect.signature(fn)
+                self._sig_cache[fn] = sig
+        except (TypeError, ValueError):
+            return fn(bar, market, portfolio, orders)
+
+        params = list(sig.parameters.values())
+        if any(param.kind == param.VAR_POSITIONAL for param in params):
+            return fn(bar, market, portfolio, orders)
+
+        positional = [
+            param
+            for param in params
+            if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD)
+        ]
+        max_args = len(positional)
+        if max_args <= 1:
+            if bars_history is not None:
+                return fn(bars_history)
+            else:
+                return fn(bar)
+            return None
+        return fn(bar, market, portfolio, orders)
 
     def initialize(self, market: MarketState, portfolio: PortfolioState, orders: OrdersAPI) -> None:
         if callable(self.on_init):
-            self.on_init(market, portfolio, orders)
+            self._call(self.on_init, [market, portfolio, orders])
 
     def handle_trade(self, event: TradeEvent, market: MarketState, portfolio: PortfolioState, orders: OrdersAPI) -> None:
         if callable(self.on_trade):
-            self.on_trade(event, market, portfolio, orders)
+            self._call(self.on_trade, [event, market, portfolio, orders])
 
     def handle_snapshot(self, event: SnapshotEvent, market: MarketState, portfolio: PortfolioState, orders: OrdersAPI) -> None:
         if callable(self.on_snapshot):
-            self.on_snapshot(event, market, portfolio, orders)
+            self._call(self.on_snapshot, [event, market, portfolio, orders])
 
-    def handle_bar(self, bar: Dict[str, Any], market: MarketState, portfolio: PortfolioState, orders: OrdersAPI) -> None:
+    def handle_bar(
+        self,
+        bar: Dict[str, Any],
+        market: MarketState,
+        portfolio: PortfolioState,
+        orders: OrdersAPI,
+        bars_history: Optional[List[Dict[str, Any]]] = None,
+    ) -> Any:
         if callable(self.on_bar):
-            self.on_bar(bar, market, portfolio, orders)
+            return self._call_bar(self.on_bar, bar, market, portfolio, orders, bars_history)
+        return None
 
 
 def load_python_strategy(source: str, params: Optional[Dict[str, Any]] = None) -> StrategyAdapter:
@@ -87,6 +163,7 @@ class MarketReplayEngine:
         snapshots: Iterator[SnapshotEvent],
         stats: Optional[EventStreamStats] = None,
         strategy: Optional[StrategyAdapter] = None,
+        perf: Optional[PerfTracker] = None,
     ) -> None:
         self.config = config
         self.market = MarketState(ts=config.start_ts)
@@ -94,6 +171,7 @@ class MarketReplayEngine:
         self.execution = ExecutionEngine(config, self.market)
         self.recorder = ReplayRecorder(max_equity_points=config.max_equity_points)
         self._strategy = strategy
+        self._perf = perf
         self._orders_api = OrdersAPI(self)
         self._events = merge_event_stream(trades, snapshots)
         self._events_processed = 0
@@ -101,6 +179,10 @@ class MarketReplayEngine:
         self._bar_interval_ms = config.bar_interval_ms
         self._bar_state: Optional[Dict[str, Any]] = None
         self._next_bar_ts = None
+        self._bars: List[Dict[str, Any]] = []
+        progress_interval_ms = getattr(config, "progress_interval_ms", 200)
+        self._progress_interval_s = max(progress_interval_ms / 1000.0, 0.05)
+        self._last_progress_emit = time.perf_counter()
         self._equity_stride = self._compute_equity_stride(stats)
         self._last_equity_ts = None
 
@@ -138,7 +220,35 @@ class MarketReplayEngine:
             update["position"],
         )
 
-    def _maybe_record_equity(self, ts: int, emit: Optional[Callable[[Dict[str, Any]], None]] = None) -> None:
+    def _apply_strategy_result(self, result: Any) -> None:
+        if not result:
+            return
+        orders: List[Dict[str, Any]] = []
+        if isinstance(result, dict):
+            orders = [result]
+        elif isinstance(result, list):
+            orders = [item for item in result if isinstance(item, dict)]
+        for order in orders:
+            side_raw = str(order.get("side", "")).lower()
+            if side_raw in {"buy", "long", "1"}:
+                side = 1
+            elif side_raw in {"sell", "short", "-1"}:
+                side = -1
+            else:
+                continue
+            qty = float(order.get("qty", 0))
+            if qty <= 0:
+                continue
+            order_type = str(order.get("type", "market")).lower()
+            price = order.get("price")
+            if order_type == "limit" and price is not None:
+                self.place_order(side, qty, OrderType.LIMIT, float(price))
+            else:
+                self.place_order(side, qty, OrderType.MARKET, None)
+
+    def _maybe_record_equity(
+        self, ts: int, emit: Optional[Callable[[Dict[str, Any]], None]] = None
+    ) -> None:
         if self._events_processed % self._equity_stride != 0:
             return
         price = self.market.last_price or self.market.mid or 0.0
@@ -194,6 +304,18 @@ class MarketReplayEngine:
         return bar
 
     def _handle_event(self, event: object, emit: Optional[Callable[[Dict[str, Any]], None]]) -> None:
+        start = time.perf_counter()
+        strategy_time = 0.0
+        sink_time = 0.0
+
+        def emit_payload(payload: Dict[str, Any]) -> None:
+            nonlocal sink_time
+            if not emit:
+                return
+            t0 = time.perf_counter()
+            emit(payload)
+            sink_time += time.perf_counter() - t0
+
         if isinstance(event, SnapshotEvent):
             bids = [BookLevel(price=p, qty=q) for p, q in event.bids]
             asks = [BookLevel(price=p, qty=q) for p, q in event.asks]
@@ -201,28 +323,53 @@ class MarketReplayEngine:
             report = self.execution.on_snapshot(event.ts)
             for fill in report.fills:
                 row = self._record_fill(fill)
-                if emit:
-                    emit({"type": "fill", "data": row})
+                emit_payload({"type": "fill", "data": row})
             if self._strategy:
+                t0 = time.perf_counter()
                 self._strategy.handle_snapshot(event, self.market, self.portfolio, self._orders_api)
+                strategy_time += time.perf_counter() - t0
         elif isinstance(event, TradeEvent):
             self.market.update_trade(event.ts, event.price, event.qty, event.side)
             report = self.execution.on_trade(event.price, event.qty, event.side, event.ts)
             for fill in report.fills:
                 row = self._record_fill(fill)
-                if emit:
-                    emit({"type": "fill", "data": row})
+                emit_payload({"type": "fill", "data": row})
             if self._strategy:
+                t0 = time.perf_counter()
                 self._strategy.handle_trade(event, self.market, self.portfolio, self._orders_api)
+                strategy_time += time.perf_counter() - t0
             bar = self._update_bar(event)
-            if bar and self._strategy:
-                self._strategy.handle_bar(bar, self.market, self.portfolio, self._orders_api)
-            if bar and emit:
-                emit({"type": "bar", "data": bar})
+            if bar:
+                self._bars.append(bar)
+                if self._strategy:
+                    t0 = time.perf_counter()
+                    result = self._strategy.handle_bar(
+                        bar,
+                        self.market,
+                        self.portfolio,
+                        self._orders_api,
+                        self._bars,
+                    )
+                    self._apply_strategy_result(result)
+                    strategy_time += time.perf_counter() - t0
+            if bar:
+                emit_payload({"type": "bar", "data": bar})
         self._events_processed += 1
-        self._maybe_record_equity(self.market.ts, emit=emit)
-        if emit and self._events_processed % 5000 == 0:
-            emit({"type": "progress", "events": self._events_processed, "ts": self.market.ts})
+        self._maybe_record_equity(self.market.ts, emit=emit_payload if emit else None)
+        now = time.perf_counter()
+        if emit and (now - self._last_progress_emit) >= self._progress_interval_s:
+            emit_payload({"type": "progress", "events": self._events_processed, "ts": self.market.ts})
+            self._last_progress_emit = now
+
+        if self._perf:
+            if self._events_processed % 5000 == 0:
+                self._perf.sample_rss()
+            total = time.perf_counter() - start
+            replay_time = max(total - strategy_time - sink_time, 0.0)
+            self._perf.mark_strategy(strategy_time)
+            self._perf.mark_sink(sink_time)
+            self._perf.mark_replay(replay_time)
+            self._perf.events_processed = self._events_processed
 
     def step(self, max_events: int, emit: Optional[Callable[[Dict[str, Any]], None]] = None) -> int:
         processed = 0

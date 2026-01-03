@@ -37,8 +37,8 @@ When `deterministic=true`, the RNG is fixed and repeated runs produce identical 
 
 ## Stale Book Behavior
 
-Between snapshots, the book is held constant.
-The last trade updates the last price, while best bid/ask remain from the last snapshot.
+Between snapshots, the book is held constant by default.
+When `trade_through=true`, trades reduce top-of-book levels until the trade quantity is consumed.
 
 ## Strategy Callbacks
 
@@ -48,3 +48,23 @@ Replay strategies may implement:
 - `on_bar(bar, market, portfolio, orders)`
 
 Each callback sees only past data (no look-ahead).
+
+## Replay CLI (Scaffold)
+
+A Python CLI exists as a subprocess-friendly scaffold:
+- Module: `bmxbt.engine.replay.cli`
+- Writes `data/runs/<run_id>/progress.json` and `perf.json`
+- Outputs final artifacts to `data/runs/<run_id>/result.json`
+
+Set `BMXBT_REPLAY_SUBPROCESS=1` to run replay via the subprocess path
+from FastAPI (progress uses file heartbeats; SSE polls them).
+
+## C++ Engine + Python Bridge (Scaffold)
+
+The C++ engine lives in `engine_cpp/` and reads a fixed-width binary event stream.
+It supports:
+- DLL strategy plugins (export `create_strategy` / `destroy_strategy`)
+- A non-blocking Python bridge that consumes bar closes via `bar_feed.jsonl`
+- File-based progress heartbeats (`progress.json`) and perf reports (`perf.json`)
+
+See `engine_cpp/README.md` for build/run steps and the binary format.

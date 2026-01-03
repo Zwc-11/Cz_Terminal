@@ -3,6 +3,12 @@ from __future__ import annotations
 import argparse
 import time
 
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
 from bmxbt.config import load_settings
 from bmxbt.engine.replay.engine import MarketReplayEngine, ReplayConfig
 from bmxbt.engine.replay.event_stream import estimate_event_counts, iter_snapshot_events, iter_trade_events

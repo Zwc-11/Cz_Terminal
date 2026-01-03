@@ -29,7 +29,18 @@ const formatTime = (value) => {
   if (!ts) {
     return '--'
   }
-  return new Date(ts).toLocaleString()
+  const date = new Date(ts)
+  const base = date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  })
+  const ms = Math.floor(ts % 1000)
+  return ms > 0 ? `${base}.${String(ms).padStart(3, '0')}` : base
 }
 
 const parseDateBound = (value, isEnd = false) => {

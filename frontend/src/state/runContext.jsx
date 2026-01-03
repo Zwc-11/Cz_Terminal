@@ -7,7 +7,8 @@ const initialState = {
   active: false,
   id: '---',
   progress: 0,
-  eventsPerSec: 0
+  eventsPerSec: 0,
+  stage: 'idle'
 }
 
 export function RunProvider({ children }) {

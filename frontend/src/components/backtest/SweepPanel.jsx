@@ -26,12 +26,34 @@ const toValueString = (value) => {
   return String(value)
 }
 
+const normalizeBoolValue = (param, value) => {
+  if (param?.type !== 'bool') return value
+  if (value === 0) return false
+  if (value === 1) return true
+  return value
+}
+
+const normalizeBoolList = (param, values) => {
+  if (param?.type !== 'bool') return values
+  return values
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => {
+      const lowered = item.toLowerCase()
+      if (['1', 'true', 'yes'].includes(lowered)) return 'true'
+      if (['0', 'false', 'no'].includes(lowered)) return 'false'
+      return item
+    })
+    .join(',')
+}
+
 const buildDefaultValues = (param) => {
   if (Array.isArray(param?.sweep) && param.sweep.length > 0) {
-    return param.sweep.map(toValueString).join(',')
+    return param.sweep.map((value) => toValueString(normalizeBoolValue(param, value))).join(',')
   }
   if (param?.default !== undefined && param?.default !== null) {
-    return toValueString(param.default)
+    return toValueString(normalizeBoolValue(param, param.default))
   }
   return ''
 }
@@ -41,7 +63,7 @@ const buildParamValues = (schemaParams, prevValues) => {
   return schemaParams.map((param) => ({
     name: param.name,
     type: param.type,
-    values: prevMap.get(param.name) ?? buildDefaultValues(param)
+    values: normalizeBoolList(param, prevMap.get(param.name) ?? buildDefaultValues(param))
   }))
 }
 
@@ -102,6 +124,9 @@ const downsampleSurface = (surface, maxPoints = 50) => {
 
   return { ...surface, x: newX, y: newY, z: newZ }
 }
+
+const MAX_CLIENT_COMBOS = 20000
+const LARGE_SWEEP_WARN = 5000
 
 const sortAxisValues = (values) => {
   return [...values].sort((a, b) => {
@@ -175,6 +200,14 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
   const [best, setBest] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [status, setStatus] = useState('')
+  const [progressState, setProgressState] = useState({
+    total: 0,
+    completed: 0,
+    pct: 0,
+    startedAt: null,
+    lastUpdateAt: null
+  })
+  const [nowTs, setNowTs] = useState(Date.now())
   const [searchTerm, setSearchTerm] = useState('')
   const [sortKey, setSortKey] = useState('sharpe')
   const [sortDir, setSortDir] = useState('desc')
@@ -182,10 +215,79 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
 
   const abortRef = useRef(null)
   const requestIdRef = useRef(0)
+  const pendingRunsRef = useRef([])
+  const flushTimeoutRef = useRef(null)
+
+  const flushPendingRuns = useCallback(() => {
+    if (!pendingRunsRef.current.length) {
+      return
+    }
+    const batch = pendingRunsRef.current
+    pendingRunsRef.current = []
+    setResults((prev) => [...prev, ...batch])
+  }, [])
+
+  const scheduleFlush = useCallback(() => {
+    if (flushTimeoutRef.current) {
+      return
+    }
+    flushTimeoutRef.current = setTimeout(() => {
+      flushTimeoutRef.current = null
+      flushPendingRuns()
+    }, 150)
+  }, [flushPendingRuns])
+
+  useEffect(() => {
+    if (!isLoading) {
+      return
+    }
+    const interval = setInterval(() => {
+      setNowTs(Date.now())
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [isLoading])
+
+  const formatEta = useCallback((completed, total, startedAt) => {
+    if (!startedAt || !total || !completed) return '--'
+    const elapsed = (nowTs - startedAt) / 1000
+    if (!Number.isFinite(elapsed) || elapsed <= 0) return '--'
+    const rate = completed / elapsed
+    if (!Number.isFinite(rate) || rate <= 0) return '--'
+    const remaining = Math.max((total - completed) / rate, 0)
+    const hours = Math.floor(remaining / 3600)
+    const minutes = Math.floor((remaining % 3600) / 60)
+    const seconds = Math.floor(remaining % 60)
+    if (hours > 0) {
+      return `${hours}h ${String(minutes).padStart(2, '0')}m`
+    }
+    return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+  }, [nowTs])
+
+  const progressMeta = useMemo(() => {
+    const { total, completed, pct, startedAt, lastUpdateAt } = progressState
+    const ageSec = lastUpdateAt ? Math.max(0, Math.floor((nowTs - lastUpdateAt) / 1000)) : null
+    const eta = formatEta(completed, total, startedAt)
+    return {
+      total,
+      completed,
+      pct: Number.isFinite(pct) ? pct : 0,
+      ageSec,
+      eta
+    }
+  }, [formatEta, nowTs, progressState])
 
   useEffect(() => {
     setParamList((prev) => buildParamValues(schemaParams, prev))
   }, [schemaParams])
+
+  useEffect(() => {
+    return () => {
+      if (flushTimeoutRef.current) {
+        clearTimeout(flushTimeoutRef.current)
+        flushTimeoutRef.current = null
+      }
+    }
+  }, [])
 
   const axisOptions = useMemo(
     () => schemaParams.map((param) => param.name),
@@ -244,7 +346,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
       const term = searchTerm.toLowerCase()
       filtered = results.filter((row) =>
         schemaParams.some((p) => String(row[p.name]).toLowerCase().includes(term)) ||
-        row.combo_id?.toLowerCase().includes(term)
+        String(row.combo_id ?? '').toLowerCase().includes(term)
       )
     }
     const sorted = [...filtered].sort((a, b) => {
@@ -296,6 +398,20 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
     }
 
     const totalCombos = paramsPayload.reduce((acc, p) => acc * p.values.length, 1)
+    if (totalCombos > MAX_CLIENT_COMBOS) {
+      setStatus(`Sweep too large (${totalCombos} combos). Reduce grid size.`)
+      return
+    }
+    if (totalCombos > LARGE_SWEEP_WARN) {
+      const proceed = window.confirm(`Run ${totalCombos} combos? This may take a while.`)
+      if (!proceed) {
+        return
+      }
+    }
+    if (viewMode === 'surface' && totalCombos > 2500) {
+      setViewMode('heatmap')
+      setSurfaceWarning('3D view disabled for large sweeps. Switch to Heatmap.')
+    }
 
     if (abortRef.current) {
       abortRef.current.abort()
@@ -305,10 +421,18 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
 
-    setIsLoading(true)
-    setStatus(`Running ${totalCombos} combinations...`)
-    setBest(null)
-    setResults([])
+      setIsLoading(true)
+      setStatus(`Running ${totalCombos} combinations...`)
+      setBest(null)
+      setResults([])
+      pendingRunsRef.current = []
+      setProgressState({
+        total: totalCombos,
+        completed: 0,
+        pct: 0,
+        startedAt: Date.now(),
+        lastUpdateAt: Date.now()
+      })
 
     try {
       const isReplay = mode === 'replay'
@@ -319,8 +443,10 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
           dataset: {
             symbol: config.symbol,
             start: config.start,
-            end: config.end
+            end: config.end,
+            timeframe: config.decisionInterval || config.tf || config.barInterval || '1m'
           },
+          mode: 'auto',
           metric: metricKey,
           params: paramsPayload,
           bar_interval: config.barInterval || config.tf || '1m',
@@ -381,23 +507,64 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
               newlineIndex = buffer.indexOf('\n')
               continue
             }
-            const payload = parsed.data
-            if (payload.type === 'batch') {
-              setResults((prev) => [...prev, ...(payload.runs || [])])
-              if (payload.best) {
-                setBest(payload.best)
+              const payload = parsed.data
+              if (payload.type === 'meta') {
+                setProgressState({
+                  total: payload.total || totalCombos,
+                  completed: 0,
+                  pct: 0,
+                  startedAt: Date.now(),
+                  lastUpdateAt: Date.now()
+                })
+                setStatus(`Running ${payload.total || totalCombos} combinations...`)
+              } else if (payload.type === 'heartbeat') {
+                if (payload.progress !== undefined) {
+                  const activeText = payload.active ? ` | active ${payload.active}` : ''
+                  const elapsedText = payload.elapsed_s ? ` | ${payload.elapsed_s}s` : ''
+                  setStatus(`Running... ${payload.progress}% (${payload.completed || 0}/${payload.total || 0})${activeText}${elapsedText}`)
+                }
+                setProgressState((prev) => ({
+                  total: payload.total ?? prev.total,
+                  completed: payload.completed ?? prev.completed,
+                  pct: payload.progress ?? prev.pct,
+                  startedAt: prev.startedAt || Date.now(),
+                  lastUpdateAt: Date.now()
+                }))
+              } else if (payload.type === 'batch') {
+                if (payload.runs?.length) {
+                  pendingRunsRef.current.push(...payload.runs)
+                  scheduleFlush()
+                }
+                if (payload.best) {
+                  setBest(payload.best)
+                }
+                if (payload.progress !== undefined) {
+                  setStatus(`Running... ${payload.progress}% (${payload.completed}/${payload.total})`)
+                  setProgressState((prev) => ({
+                    total: payload.total ?? prev.total,
+                    completed: payload.completed ?? prev.completed,
+                    pct: payload.progress ?? prev.pct,
+                    startedAt: prev.startedAt || Date.now(),
+                    lastUpdateAt: Date.now()
+                  }))
+                }
+              } else if (payload.type === 'complete') {
+                flushPendingRuns()
+                if (payload.best) {
+                  setBest(payload.best)
+                }
+                setStatus(`Completed (${payload.completed || 0} runs)`)
+                setProgressState((prev) => ({
+                  total: payload.total ?? prev.total,
+                  completed: payload.completed ?? prev.completed,
+                  pct: 100,
+                  startedAt: prev.startedAt,
+                  lastUpdateAt: Date.now()
+                }))
+              } else if (payload.type === 'error') {
+                flushPendingRuns()
+                setStatus(payload.message || 'Sweep failed')
               }
-              if (payload.progress !== undefined) {
-                setStatus(`Running... ${payload.progress}% (${payload.completed}/${payload.total})`)
-              }
-            } else if (payload.type === 'complete') {
-              if (payload.best) {
-                setBest(payload.best)
-              }
-              setStatus(`Completed (${payload.completed || 0} runs)`)
-            } else if (payload.type === 'error') {
-              setStatus(payload.message || 'Sweep failed')
-            }
           }
           newlineIndex = buffer.indexOf('\n')
         }
@@ -410,6 +577,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
       }
     } finally {
       if (requestId === requestIdRef.current) {
+        flushPendingRuns()
         setIsLoading(false)
       }
     }
@@ -435,18 +603,34 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
 
   return (
     <div className={`sweep-panel card ${fullWidth ? 'sweep-panel--full-width' : ''}`}>
-      <div className="sweep-panel__header">
-        <div>
-          <div className="sweep-panel__title">Optimization Sweep</div>
-          <div className="sweep-panel__subtitle">Grid search driven by strategy parameters</div>
+        <div className="sweep-panel__header">
+          <div>
+            <div className="sweep-panel__title">Optimization Sweep</div>
+            <div className="sweep-panel__subtitle">Grid search driven by strategy parameters</div>
+          </div>
+          <div className="sweep-panel__header-actions">
+            <span className="sweep-panel__status">{status || 'Idle'}</span>
+            <button type="button" onClick={handleRun} disabled={isLoading}>
+              {isLoading ? 'Running...' : 'Run Sweep'}
+            </button>
+          </div>
         </div>
-        <div className="sweep-panel__header-actions">
-          <span className="sweep-panel__status">{status || 'Idle'}</span>
-          <button type="button" onClick={handleRun} disabled={isLoading}>
-            {isLoading ? 'Running...' : 'Run Sweep'}
-          </button>
-        </div>
-      </div>
+        {isLoading && progressMeta.total > 0 && (
+          <div className="sweep-panel__progress">
+            <div className="sweep-panel__progress-meta">
+              <span>Progress: {progressMeta.pct.toFixed(1)}% ({progressMeta.completed}/{progressMeta.total})</span>
+              <span>ETA: {progressMeta.eta}</span>
+              <span>
+                {progressMeta.ageSec !== null
+                  ? `Last update: ${progressMeta.ageSec}s ago${progressMeta.ageSec > 10 ? ' (stalled?)' : ''}`
+                  : 'Last update: --'}
+              </span>
+            </div>
+            <div className="sweep-panel__progress-bar">
+              <div className="sweep-panel__progress-fill" style={{ width: `${progressMeta.pct}%` }} />
+            </div>
+          </div>
+        )}
 
       <div className="sweep-panel__body">
         <div className="sweep-panel__controls">
@@ -533,9 +717,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
         </div>
 
         <div className="sweep-panel__plot">
-          {isLoading ? (
-            <LoadingSpinner message={status} />
-          ) : gridData ? (
+          {gridData ? (
             <>
               <Plot
                 data={showSurface ? [{
@@ -569,6 +751,9 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
                 config={{ displayModeBar: false, responsive: true }}
                 style={{ width: '100%', height: '100%' }}
               />
+              {isLoading && (
+                <div className="sweep-panel__plot-overlay">Running... {progressMeta.pct.toFixed(1)}%</div>
+              )}
               {!canRender3d && viewMode === 'surface' && (
                 <div className="sweep-panel__fallback">WebGL not available. Showing heatmap.</div>
               )}
@@ -576,6 +761,8 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
                 <div className="sweep-panel__warning">{surfaceWarning}</div>
               )}
             </>
+          ) : isLoading ? (
+            <LoadingSpinner message={status} />
           ) : (
             <div className="sweep-panel__plot-empty">Run a sweep to visualize results</div>
           )}
@@ -612,9 +799,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
           </div>
 
           <div className="sweep-panel__table">
-            {isLoading ? (
-              <div className="sweep-panel__table-empty">Running sweep...</div>
-            ) : displayResults.length > 200 ? (
+            {displayResults.length > 200 ? (
               <VirtualizedResultsTable
                 results={displayResults}
                 columns={tableColumns}
@@ -667,7 +852,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
               </div>
             ) : (
               <div className="sweep-panel__table-empty">
-                {results.length === 0 ? 'No results yet' : 'No results match filter'}
+                {results.length === 0 ? (isLoading ? 'Running sweep...' : 'No results yet') : 'No results match filter'}
               </div>
             )}
           </div>

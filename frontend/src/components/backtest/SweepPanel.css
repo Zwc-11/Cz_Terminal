@@ -43,6 +43,21 @@
   gap: var(--space-3, 12px);
 }
 
+.sweep-panel__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0 4px;
+  color: var(--text-muted, #64748b);
+  font-size: var(--text-xs, 11px);
+}
+
+.sweep-panel__progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+}
+
 .sweep-panel__status {
   font-size: var(--text-xs, 11px);
   color: var(--text-muted, #64748b);
@@ -187,6 +202,17 @@
   min-height: 0;
   height: 100%;
   overflow: hidden;
+}
+
+.sweep-panel__plot-overlay {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  pointer-events: none;
+  font-size: var(--text-xs, 11px);
+  color: var(--text-muted, #64748b);
 }
 
 .sweep-panel__plot-empty {

@@ -320,6 +320,9 @@ def _coerce_value(
     if type_name == "bool":
         if isinstance(value, bool):
             return value
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if value in {0, 1}:
+                return bool(value)
         if isinstance(value, str):
             lowered = value.lower()
             if lowered in {"true", "1", "yes"}:

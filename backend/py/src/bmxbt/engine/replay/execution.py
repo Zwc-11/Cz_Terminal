@@ -5,7 +5,15 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from bmxbt.engine.replay.market_state import MarketState
-from bmxbt.engine.replay.models import Fill, FillModel, Order, OrderStatus, OrderType, ReplayConfig
+from bmxbt.engine.replay.models import (
+    Fill,
+    FillModel,
+    MarketFillModel,
+    Order,
+    OrderStatus,
+    OrderType,
+    ReplayConfig,
+)
 from bmxbt.execution.model import fill_market_order
 
 
@@ -119,16 +127,32 @@ class ExecutionEngine:
         return bid_px, bid_qty, ask_px, ask_qty
 
     def _fill_market_order(self, order: Order, ts: int) -> List[Fill]:
-        bid_px, bid_qty, ask_px, ask_qty = self._book_arrays()
-        fill_px, filled_qty, _ = fill_market_order(
-            bid_px, bid_qty, ask_px, ask_qty, order.side, order.remaining, use_rust=True
-        )
-        if filled_qty <= 0:
-            # Fallback to last trade price.
+        filled_qty = order.remaining
+        fill_px = 0.0
+        if self.config.market_fill == MarketFillModel.MID:
+            fill_px = self.market.mid or 0.0
+        elif self.config.market_fill == MarketFillModel.TOP:
+            fill_px = self.market.best_ask if order.side > 0 else self.market.best_bid
+            fill_px = fill_px or 0.0
+        else:
+            bid_px, bid_qty, ask_px, ask_qty = self._book_arrays()
+            fill_px, filled_qty, _ = fill_market_order(
+                bid_px,
+                bid_qty,
+                ask_px,
+                ask_qty,
+                order.side,
+                order.remaining,
+                use_rust=True,
+            )
+        if filled_qty <= 0 or fill_px <= 0:
             fill_px = self.market.last_price
             if fill_px <= 0:
                 return []
             filled_qty = order.remaining
+        if self.config.slippage_bps > 0:
+            slip = self.config.slippage_bps / 10_000.0
+            fill_px = fill_px * (1 + slip if order.side > 0 else 1 - slip)
         liquidity = "taker"
         fee = self._compute_fee(fill_px, filled_qty, liquidity)
         order.filled_qty += filled_qty

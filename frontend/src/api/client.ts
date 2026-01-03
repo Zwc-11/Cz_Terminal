@@ -9,6 +9,7 @@ import {
   optimizeRunSchema,
   optimizationSchema,
   positionsSchema,
+  replayResultsSchema,
   runIdSchema,
   runStatusSchema,
   signalsSchema,
@@ -213,6 +214,12 @@ export function buildReplayStreamUrl(runId) {
   }
   const params = new URLSearchParams({ run_id: runId })
   return `${url}?${params.toString()}`
+}
+
+export async function fetchReplayResults(runId) {
+  const params = new URLSearchParams({ run_id: runId })
+  const response = await requestApi(`/replay/results?${params.toString()}`, replayResultsSchema)
+  return response.data
 }
 
 export async function postStrategyParse(payload) {

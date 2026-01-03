@@ -7,7 +7,7 @@ name = "bmxbt"
 version = "0.1.0"
 description = "Binance USDT-M microstructure backtesting pipeline"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "click==8.1.7",
     "duckdb==1.4.3",

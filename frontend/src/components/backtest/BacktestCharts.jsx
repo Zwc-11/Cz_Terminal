@@ -19,25 +19,43 @@ const toEpochSeconds = (value) => {
   return value < 1e11 ? Math.floor(value) : Math.floor(value / 1000)
 }
 
+const dedupeByTime = (items) => {
+  const deduped = []
+  for (const item of items) {
+    if (!item || item.time === null || item.time === undefined) {
+      continue
+    }
+    const last = deduped[deduped.length - 1]
+    if (last && last.time === item.time) {
+      deduped[deduped.length - 1] = item
+      continue
+    }
+    deduped.push(item)
+  }
+  return deduped
+}
+
 const normalizeBars = (bars) =>
-  [...(bars || [])]
-    .map((bar) => ({
-      time: toEpochSeconds(bar.ts),
-      open: Number(bar.open),
-      high: Number(bar.high),
-      low: Number(bar.low),
-      close: Number(bar.close),
-      volume: Number(bar.volume ?? 0),
-      raw: bar
-    }))
-    .filter((bar) =>
-      bar.time !== null &&
-      Number.isFinite(bar.open) &&
-      Number.isFinite(bar.high) &&
-      Number.isFinite(bar.low) &&
-      Number.isFinite(bar.close)
-    )
-    .sort((a, b) => a.time - b.time)
+  dedupeByTime(
+    [...(bars || [])]
+      .map((bar) => ({
+        time: toEpochSeconds(bar.ts),
+        open: Number(bar.open),
+        high: Number(bar.high),
+        low: Number(bar.low),
+        close: Number(bar.close),
+        volume: Number(bar.volume ?? 0),
+        raw: bar
+      }))
+      .filter((bar) =>
+        bar.time !== null &&
+        Number.isFinite(bar.open) &&
+        Number.isFinite(bar.high) &&
+        Number.isFinite(bar.low) &&
+        Number.isFinite(bar.close)
+      )
+      .sort((a, b) => a.time - b.time)
+  )
 
 const buildCandleData = (bars) =>
   normalizeBars(bars).map((bar) => ({
@@ -406,18 +424,28 @@ const EquityPane = forwardRef(function EquityPane({ equity }, ref) {
   useEffect(() => {
     if (!isReady || !equityRef.current || !equity?.length) return
 
-    const equityData = equity.map((row) => ({
-      time: toEpochSeconds(row.ts),
-      value: row.equity
-    })).filter((d) => d.time !== null)
+    const equityData = dedupeByTime(
+      equity
+        .map((row) => ({
+          time: toEpochSeconds(row.ts),
+          value: row.equity
+        }))
+        .filter((d) => d.time !== null)
+        .sort((a, b) => a.time - b.time)
+    )
 
-    const ddData = equity.map((row) => ({
-      time: toEpochSeconds(row.ts),
-      value: row.drawdown_pct !== undefined
-        ? row.drawdown_pct
-        : Math.abs((row.drawdown || 0) * 100),
-      color: 'rgba(239, 68, 68, 0.4)'
-    })).filter((d) => d.time !== null)
+    const ddData = dedupeByTime(
+      equity
+        .map((row) => ({
+          time: toEpochSeconds(row.ts),
+          value: row.drawdown_pct !== undefined
+            ? row.drawdown_pct
+            : Math.abs((row.drawdown || 0) * 100),
+          color: 'rgba(239, 68, 68, 0.4)'
+        }))
+        .filter((d) => d.time !== null)
+        .sort((a, b) => a.time - b.time)
+    )
 
     equityRef.current.setData(equityData)
     drawdownRef.current.setData(ddData)
