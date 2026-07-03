@@ -6,14 +6,16 @@ from bmxbt.api import app
 from .sample_data import ensure_sample_data
 
 
-def _data_root() -> str:
+def _configure_sample_roots(monkeypatch) -> None:
     root = Path(__file__).resolve().parents[3] / "data" / "sample"
     ensure_sample_data(root)
-    return str(root)
+    monkeypatch.setenv("DATA_ROOT", str(root))
+    monkeypatch.setenv("BMXBT_CACHE_ROOT", str(root / "cache"))
+    monkeypatch.setenv("BMXBT_LAKE_ROOT", str(root / "lake"))
 
 
 def test_market_bars_endpoint(monkeypatch) -> None:
-    monkeypatch.setenv("DATA_ROOT", _data_root())
+    _configure_sample_roots(monkeypatch)
     client = TestClient(app)
     response = client.get(
         "/market/bars",
@@ -27,7 +29,7 @@ def test_market_bars_endpoint(monkeypatch) -> None:
 
 
 def test_backtest_run_and_blotter(monkeypatch) -> None:
-    monkeypatch.setenv("DATA_ROOT", _data_root())
+    _configure_sample_roots(monkeypatch)
     client = TestClient(app)
     response = client.post(
         "/runs",
@@ -57,7 +59,7 @@ def test_backtest_run_and_blotter(monkeypatch) -> None:
 
 
 def test_sweep_output(monkeypatch) -> None:
-    monkeypatch.setenv("DATA_ROOT", _data_root())
+    _configure_sample_roots(monkeypatch)
     client = TestClient(app)
     response = client.post(
         "/runs/sweep",
@@ -93,7 +95,7 @@ def test_sweep_output(monkeypatch) -> None:
 
 
 def test_strategy_run_schema(monkeypatch) -> None:
-    monkeypatch.setenv("DATA_ROOT", _data_root())
+    _configure_sample_roots(monkeypatch)
     client = TestClient(app)
     response = client.post(
         "/runs/strategy",

@@ -96,13 +96,18 @@ test('sweep panel follows strategy schema and renders heatmap', async ({ page })
   await expect(page.locator('.sweep-panel__table')).toContainText('0.80')
   await expect(page.locator('.sweep-panel__plot .js-plotly-plot')).toBeVisible()
 
-  const editor = page.locator('.monaco-editor')
-  await editor.click({ force: true })
-  await page.keyboard.press('Control+A')
-  await page.keyboard.press('Backspace')
-  await page.keyboard.type('# STRATEGY_B\n# @param lookback int default=14 sweep=10,20,30\n# @param z_entry float default=1.5 sweep=1.0,1.5,2.0\n# @param z_exit float default=0.5 sweep=0.5,1.0,1.5')
-
-  await page.waitForTimeout(700)
+  const strategyBSource = '# STRATEGY_B\n# @param lookback int default=14 sweep=10,20,30\n# @param z_entry float default=1.5 sweep=1.0,1.5,2.0\n# @param z_exit float default=0.5 sweep=0.5,1.0,1.5'
+  await page.evaluate((source) => {
+    window.localStorage.setItem('bmxbt.strategy.python', source)
+  }, strategyBSource)
+  const schemaBParsed = page.waitForResponse((response) => {
+    const request = response.request()
+    return response.url().includes('/api/strategy/params') &&
+      response.status() === 200 &&
+      (request.postData() || '').includes('STRATEGY_B')
+  })
+  await page.reload()
+  await schemaBParsed
   await expect(page.locator('.sweep-panel__param', { hasText: 'lookback' })).toBeVisible()
   await expect(page.locator('.sweep-panel__param', { hasText: 'z_entry' })).toBeVisible()
   await expect(page.locator('.sweep-panel__param', { hasText: 'z_exit' })).toBeVisible()

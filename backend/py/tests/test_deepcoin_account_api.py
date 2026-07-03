@@ -7,6 +7,7 @@ from bmxbt.http.app import create_app
 
 
 def test_deepcoin_account_overview_not_configured(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPCOIN_UID", "9338843")
     monkeypatch.setattr(
         "bmxbt.http.routers.deepcoin_account.DeepcoinClient.is_configured",
         lambda self: False,

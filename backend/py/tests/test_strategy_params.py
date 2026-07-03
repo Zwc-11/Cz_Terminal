@@ -6,10 +6,12 @@ from bmxbt.api import app
 from .sample_data import ensure_sample_data
 
 
-def _data_root() -> str:
+def _configure_sample_roots(monkeypatch) -> None:
     root = Path(__file__).resolve().parents[3] / "data" / "sample"
     ensure_sample_data(root)
-    return str(root)
+    monkeypatch.setenv("DATA_ROOT", str(root))
+    monkeypatch.setenv("BMXBT_CACHE_ROOT", str(root / "cache"))
+    monkeypatch.setenv("BMXBT_LAKE_ROOT", str(root / "lake"))
 
 
 def test_parse_param_spec_basic() -> None:
@@ -48,7 +50,7 @@ def test_parse_param_spec_range_linspace() -> None:
 
 
 def test_optimize_grid_surface(monkeypatch) -> None:
-    monkeypatch.setenv("DATA_ROOT", _data_root())
+    _configure_sample_roots(monkeypatch)
     client = TestClient(app)
     response = client.post(
         "/api/optimize/grid",
