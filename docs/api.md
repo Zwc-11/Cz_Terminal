@@ -37,6 +37,23 @@ All responses are versioned and wrapped in a consistent envelope:
 - `GET /runs/streaming/{id}/trades`
 - `POST /runs/sweep`
 - `WS /ws/runs/{id}`
+- `GET /trading-memory/summary`
+- `GET /trading-memory/trades`
+- `GET /trading-memory/trades/{trade_id}`
+- `POST /trading-memory/trades`
+- `PUT /trading-memory/trades/{trade_id}/journal`
+
+## Trading Memory Endpoints
+- `GET /trading-memory/summary`
+  - Returns aggregate metrics for closed/open trades, realized PnL, plan-follow rate, and top setup/mistake tags.
+- `GET /trading-memory/trades?limit=100&status=closed`
+  - Returns reconstructed trade rows joined with journal metadata.
+- `GET /trading-memory/trades/{trade_id}`
+  - Returns one trade lifecycle, its journal entry, and any stored review snapshots.
+- `POST /trading-memory/trades`
+  - Upserts a reconstructed trade lifecycle from sync/rebuild pipelines.
+- `PUT /trading-memory/trades/{trade_id}/journal`
+  - Upserts editable journal fields such as setup tag, thesis, confidence, emotion, and mistake tags.
 
 ## Strategy Params Example
 Request:
@@ -82,6 +99,21 @@ Response:
   "latency_ms": 0,
   "seed": 42,
   "deterministic": true,
+  "risk_enabled": true,
+  "risk_limits": {
+    "max_order_qty": 2.0,
+    "max_abs_position_qty": 8.0,
+    "max_notional_per_order": 150000.0,
+    "max_leverage": 25.0,
+    "max_orders_per_min": 180,
+    "min_order_interval_ms": 40,
+    "max_limit_deviation_bps": 15.0,
+    "reduce_only_drawdown_pct": 0.12,
+    "cancel_only_drawdown_pct": 0.18,
+    "kill_switch_drawdown_pct": 0.25,
+    "emergency_volatility_bps": 110.0,
+    "emergency_toxicity_score": 0.95
+  },
   "strategy_source": "def on_bar(bars):\n    return None"
 }
 ```
@@ -106,7 +138,8 @@ data: {"type":"complete","run_id":"REPLAY-1234","metrics":{...},"events_processe
     "equity": [{"ts": 1700000000000, "equity": 100000.0}],
     "blotter": [{"ts": 1700000000000, "side": "BUY", "qty": 1, "price": 100.0, "fee": 0.02}],
     "trades": [],
-    "positions": []
+    "positions": [],
+    "risk_events": [{"ts": 1700000000000, "type": "order_clipped", "reason": "risk_clipped"}]
   },
   "warnings": []
 }

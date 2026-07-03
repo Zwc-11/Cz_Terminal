@@ -256,3 +256,13 @@ class ExecutionEngine:
 
     def active_orders(self) -> Iterable[Order]:
         return [order for order in self.orders.values() if order.status in {OrderStatus.OPEN, OrderStatus.PARTIAL}]
+
+    def cancel_all_orders(self, ts: int) -> int:
+        cancelled = 0
+        for order in self.orders.values():
+            if order.status in {OrderStatus.PENDING, OrderStatus.OPEN, OrderStatus.PARTIAL}:
+                order.status = OrderStatus.CANCELLED
+                order.last_update_ts = ts
+                cancelled += 1
+        self.pending_orders = [o for o in self.pending_orders if o.status == OrderStatus.PENDING]
+        return cancelled

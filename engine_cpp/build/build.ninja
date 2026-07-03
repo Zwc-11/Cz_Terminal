@@ -36,13 +36,74 @@ include CMakeFiles/rules.ninja
 
 cmake_ninja_workdir = E$:/Cz_Terminal/engine_cpp/build/
 # =============================================================================
+# Object build statements for STATIC_LIBRARY target trading_memory_core
+
+
+#############################################
+# Order-only phony target for trading_memory_core
+
+build cmake_object_order_depends_target_trading_memory_core: phony || .
+
+build CMakeFiles/trading_memory_core.dir/src/trading_memory/event_normalizer.cpp.obj: CXX_COMPILER__trading_memory_core_unscanned_ E$:/Cz_Terminal/engine_cpp/src/trading_memory/event_normalizer.cpp || cmake_object_order_depends_target_trading_memory_core
+  DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN
+  DEP_FILE = CMakeFiles\trading_memory_core.dir\src\trading_memory\event_normalizer.cpp.obj.d
+  FLAGS = -std=gnu++20
+  INCLUDES = -IE:/Cz_Terminal/engine_cpp/include
+  OBJECT_DIR = CMakeFiles\trading_memory_core.dir
+  OBJECT_FILE_DIR = CMakeFiles\trading_memory_core.dir\src\trading_memory
+  TARGET_SUPPORT_DIR = CMakeFiles\trading_memory_core.dir
+
+build CMakeFiles/trading_memory_core.dir/src/trading_memory/trade_builder.cpp.obj: CXX_COMPILER__trading_memory_core_unscanned_ E$:/Cz_Terminal/engine_cpp/src/trading_memory/trade_builder.cpp || cmake_object_order_depends_target_trading_memory_core
+  DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN
+  DEP_FILE = CMakeFiles\trading_memory_core.dir\src\trading_memory\trade_builder.cpp.obj.d
+  FLAGS = -std=gnu++20
+  INCLUDES = -IE:/Cz_Terminal/engine_cpp/include
+  OBJECT_DIR = CMakeFiles\trading_memory_core.dir
+  OBJECT_FILE_DIR = CMakeFiles\trading_memory_core.dir\src\trading_memory
+  TARGET_SUPPORT_DIR = CMakeFiles\trading_memory_core.dir
+
+build CMakeFiles/trading_memory_core.dir/src/trading_memory/rules_engine.cpp.obj: CXX_COMPILER__trading_memory_core_unscanned_ E$:/Cz_Terminal/engine_cpp/src/trading_memory/rules_engine.cpp || cmake_object_order_depends_target_trading_memory_core
+  DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN
+  DEP_FILE = CMakeFiles\trading_memory_core.dir\src\trading_memory\rules_engine.cpp.obj.d
+  FLAGS = -std=gnu++20
+  INCLUDES = -IE:/Cz_Terminal/engine_cpp/include
+  OBJECT_DIR = CMakeFiles\trading_memory_core.dir
+  OBJECT_FILE_DIR = CMakeFiles\trading_memory_core.dir\src\trading_memory
+  TARGET_SUPPORT_DIR = CMakeFiles\trading_memory_core.dir
+
+build CMakeFiles/trading_memory_core.dir/src/trading_memory/exchange_connector.cpp.obj: CXX_COMPILER__trading_memory_core_unscanned_ E$:/Cz_Terminal/engine_cpp/src/trading_memory/exchange_connector.cpp || cmake_object_order_depends_target_trading_memory_core
+  DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN
+  DEP_FILE = CMakeFiles\trading_memory_core.dir\src\trading_memory\exchange_connector.cpp.obj.d
+  FLAGS = -std=gnu++20
+  INCLUDES = -IE:/Cz_Terminal/engine_cpp/include
+  OBJECT_DIR = CMakeFiles\trading_memory_core.dir
+  OBJECT_FILE_DIR = CMakeFiles\trading_memory_core.dir\src\trading_memory
+  TARGET_SUPPORT_DIR = CMakeFiles\trading_memory_core.dir
+
+
+# =============================================================================
+# Link build statements for STATIC_LIBRARY target trading_memory_core
+
+
+#############################################
+# Link the static library libtrading_memory_core.a
+
+build libtrading_memory_core.a: CXX_STATIC_LIBRARY_LINKER__trading_memory_core_ CMakeFiles/trading_memory_core.dir/src/trading_memory/event_normalizer.cpp.obj CMakeFiles/trading_memory_core.dir/src/trading_memory/trade_builder.cpp.obj CMakeFiles/trading_memory_core.dir/src/trading_memory/rules_engine.cpp.obj CMakeFiles/trading_memory_core.dir/src/trading_memory/exchange_connector.cpp.obj
+  OBJECT_DIR = CMakeFiles\trading_memory_core.dir
+  POST_BUILD = cd .
+  PRE_LINK = cd .
+  TARGET_FILE = libtrading_memory_core.a
+  TARGET_PDB = trading_memory_core.a.dbg
+  TARGET_SUPPORT_DIR = CMakeFiles\trading_memory_core.dir
+
+# =============================================================================
 # Object build statements for EXECUTABLE target replay_engine
 
 
 #############################################
 # Order-only phony target for replay_engine
 
-build cmake_object_order_depends_target_replay_engine: phony || .
+build cmake_object_order_depends_target_replay_engine: phony || cmake_object_order_depends_target_trading_memory_core
 
 build CMakeFiles/replay_engine.dir/src/replay_engine.cpp.obj: CXX_COMPILER__replay_engine_unscanned_ E$:/Cz_Terminal/engine_cpp/src/replay_engine.cpp || cmake_object_order_depends_target_replay_engine
   DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN
@@ -51,8 +112,6 @@ build CMakeFiles/replay_engine.dir/src/replay_engine.cpp.obj: CXX_COMPILER__repl
   INCLUDES = -IE:/Cz_Terminal/engine_cpp/include
   OBJECT_DIR = CMakeFiles\replay_engine.dir
   OBJECT_FILE_DIR = CMakeFiles\replay_engine.dir\src
-  TARGET_COMPILE_PDB = CMakeFiles\replay_engine.dir\
-  TARGET_PDB = replay_engine.pdb
   TARGET_SUPPORT_DIR = CMakeFiles\replay_engine.dir
 
 
@@ -63,15 +122,14 @@ build CMakeFiles/replay_engine.dir/src/replay_engine.cpp.obj: CXX_COMPILER__repl
 #############################################
 # Link the executable replay_engine.exe
 
-build replay_engine.exe: CXX_EXECUTABLE_LINKER__replay_engine_ CMakeFiles/replay_engine.dir/src/replay_engine.cpp.obj
-  LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
+build replay_engine.exe: CXX_EXECUTABLE_LINKER__replay_engine_ CMakeFiles/replay_engine.dir/src/replay_engine.cpp.obj | libtrading_memory_core.a || libtrading_memory_core.a
+  LINK_LIBRARIES = libtrading_memory_core.a  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
   OBJECT_DIR = CMakeFiles\replay_engine.dir
   POST_BUILD = cd .
   PRE_LINK = cd .
-  TARGET_COMPILE_PDB = CMakeFiles\replay_engine.dir\
   TARGET_FILE = replay_engine.exe
   TARGET_IMPLIB = libreplay_engine.dll.a
-  TARGET_PDB = replay_engine.pdb
+  TARGET_PDB = replay_engine.exe.dbg
   TARGET_SUPPORT_DIR = CMakeFiles\replay_engine.dir
 
 
@@ -119,8 +177,6 @@ build plugins/sample_strategy/CMakeFiles/sample_strategy.dir/sample_strategy.cpp
   INCLUDES = -IE:/Cz_Terminal/engine_cpp/plugins/sample_strategy/../../include
   OBJECT_DIR = plugins\sample_strategy\CMakeFiles\sample_strategy.dir
   OBJECT_FILE_DIR = plugins\sample_strategy\CMakeFiles\sample_strategy.dir
-  TARGET_COMPILE_PDB = plugins\sample_strategy\CMakeFiles\sample_strategy.dir\
-  TARGET_PDB = plugins\sample_strategy\libsample_strategy.pdb
   TARGET_SUPPORT_DIR = plugins\sample_strategy\CMakeFiles\sample_strategy.dir
 
 
@@ -138,10 +194,9 @@ build plugins/sample_strategy/libsample_strategy.dll plugins/sample_strategy/lib
   POST_BUILD = cd .
   PRE_LINK = cd .
   RESTAT = 1
-  TARGET_COMPILE_PDB = plugins\sample_strategy\CMakeFiles\sample_strategy.dir\
   TARGET_FILE = plugins\sample_strategy\libsample_strategy.dll
   TARGET_IMPLIB = plugins\sample_strategy\libsample_strategy.dll.a
-  TARGET_PDB = plugins\sample_strategy\libsample_strategy.pdb
+  TARGET_PDB = sample_strategy.dll.dbg
   TARGET_SUPPORT_DIR = plugins\sample_strategy\CMakeFiles\sample_strategy.dir
 
 
@@ -169,13 +224,86 @@ build plugins/sample_strategy/CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND
 build plugins/sample_strategy/rebuild_cache: phony plugins/sample_strategy/CMakeFiles/rebuild_cache.util
 
 # =============================================================================
+# Write statements declared in CMakeLists.txt:
+# E:/Cz_Terminal/engine_cpp/CMakeLists.txt
+# =============================================================================
+
+# =============================================================================
+# Object build statements for SHARED_LIBRARY target signal_schedule
+
+
+#############################################
+# Order-only phony target for signal_schedule
+
+build cmake_object_order_depends_target_signal_schedule: phony || .
+
+build plugins/signal_schedule/CMakeFiles/signal_schedule.dir/signal_schedule.cpp.obj: CXX_COMPILER__signal_schedule_unscanned_ E$:/Cz_Terminal/engine_cpp/plugins/signal_schedule/signal_schedule.cpp || cmake_object_order_depends_target_signal_schedule
+  DEFINES = -DNOMINMAX -DWIN32_LEAN_AND_MEAN -Dsignal_schedule_EXPORTS
+  DEP_FILE = plugins\signal_schedule\CMakeFiles\signal_schedule.dir\signal_schedule.cpp.obj.d
+  FLAGS = -std=gnu++20
+  INCLUDES = -IE:/Cz_Terminal/engine_cpp/plugins/signal_schedule/../../include
+  OBJECT_DIR = plugins\signal_schedule\CMakeFiles\signal_schedule.dir
+  OBJECT_FILE_DIR = plugins\signal_schedule\CMakeFiles\signal_schedule.dir
+  TARGET_SUPPORT_DIR = plugins\signal_schedule\CMakeFiles\signal_schedule.dir
+
+
+# =============================================================================
+# Link build statements for SHARED_LIBRARY target signal_schedule
+
+
+#############################################
+# Link the shared library plugins\signal_schedule\libsignal_schedule.dll
+
+build plugins/signal_schedule/libsignal_schedule.dll plugins/signal_schedule/libsignal_schedule.dll.a: CXX_SHARED_LIBRARY_LINKER__signal_schedule_ plugins/signal_schedule/CMakeFiles/signal_schedule.dir/signal_schedule.cpp.obj
+  LINK_FLAGS = -shared
+  LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
+  OBJECT_DIR = plugins\signal_schedule\CMakeFiles\signal_schedule.dir
+  POST_BUILD = cd .
+  PRE_LINK = cd .
+  RESTAT = 1
+  TARGET_FILE = plugins\signal_schedule\libsignal_schedule.dll
+  TARGET_IMPLIB = plugins\signal_schedule\libsignal_schedule.dll.a
+  TARGET_PDB = signal_schedule.dll.dbg
+  TARGET_SUPPORT_DIR = plugins\signal_schedule\CMakeFiles\signal_schedule.dir
+
+
+#############################################
+# Utility command for edit_cache
+
+build plugins/signal_schedule/CMakeFiles/edit_cache.util: CUSTOM_COMMAND
+  COMMAND = C:\WINDOWS\system32\cmd.exe /C "cd /D E:\Cz_Terminal\engine_cpp\build\plugins\signal_schedule && "C:\Program Files\CMake\bin\cmake-gui.exe" -SE:\Cz_Terminal\engine_cpp -BE:\Cz_Terminal\engine_cpp\build"
+  DESC = Running CMake cache editor...
+  pool = console
+  restat = 1
+
+build plugins/signal_schedule/edit_cache: phony plugins/signal_schedule/CMakeFiles/edit_cache.util
+
+
+#############################################
+# Utility command for rebuild_cache
+
+build plugins/signal_schedule/CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND
+  COMMAND = C:\WINDOWS\system32\cmd.exe /C "cd /D E:\Cz_Terminal\engine_cpp\build\plugins\signal_schedule && "C:\Program Files\CMake\bin\cmake.exe" --regenerate-during-build -SE:\Cz_Terminal\engine_cpp -BE:\Cz_Terminal\engine_cpp\build"
+  DESC = Running CMake to regenerate build system...
+  pool = console
+  restat = 1
+
+build plugins/signal_schedule/rebuild_cache: phony plugins/signal_schedule/CMakeFiles/rebuild_cache.util
+
+# =============================================================================
 # Target aliases.
 
 build libsample_strategy.dll: phony plugins/sample_strategy/libsample_strategy.dll
 
+build libsignal_schedule.dll: phony plugins/signal_schedule/libsignal_schedule.dll
+
 build replay_engine: phony replay_engine.exe
 
 build sample_strategy: phony plugins/sample_strategy/libsample_strategy.dll
+
+build signal_schedule: phony plugins/signal_schedule/libsignal_schedule.dll
+
+build trading_memory_core: phony libtrading_memory_core.a
 
 # =============================================================================
 # Folder targets.
@@ -185,7 +313,7 @@ build sample_strategy: phony plugins/sample_strategy/libsample_strategy.dll
 #############################################
 # Folder: E:/Cz_Terminal/engine_cpp/build
 
-build all: phony replay_engine.exe plugins/sample_strategy/all
+build all: phony libtrading_memory_core.a replay_engine.exe plugins/sample_strategy/all plugins/signal_schedule/all
 
 # =============================================================================
 
@@ -195,20 +323,27 @@ build all: phony replay_engine.exe plugins/sample_strategy/all
 build plugins/sample_strategy/all: phony plugins/sample_strategy/libsample_strategy.dll
 
 # =============================================================================
+
+#############################################
+# Folder: E:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule
+
+build plugins/signal_schedule/all: phony plugins/signal_schedule/libsignal_schedule.dll
+
+# =============================================================================
 # Built-in targets
 
 
 #############################################
 # Re-run CMake if any of its inputs changed.
 
-build build.ninja E$:/Cz_Terminal/engine_cpp/build/cmake_install.cmake E$:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/cmake_install.cmake: RERUN_CMAKE | C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXCompiler.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCXXCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineRCCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeGenericSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCCompiler.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystem.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestCXXCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestRCCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Compaq-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX-CXXImportStd.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/HP-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IBMCPP-CXX-DetermineVersionInternal.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IBMClang-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/LCC-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/SunPro-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/VisualAge-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/XL-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/XLClang-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/zOS-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeInspectCXXLinker.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Determine-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX-ABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Initialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-windres.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/WindowsPaths.cmake CMakeCache.txt CMakeFiles/4.2.1/CMakeCXXCompiler.cmake CMakeFiles/4.2.1/CMakeRCCompiler.cmake CMakeFiles/4.2.1/CMakeSystem.cmake E$:/Cz_Terminal/engine_cpp/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/sample_strategy/CMakeLists.txt
+build build.ninja E$:/Cz_Terminal/engine_cpp/build/cmake_install.cmake E$:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/cmake_install.cmake E$:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule/cmake_install.cmake: RERUN_CMAKE | C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeGenericSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX-ABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Initialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-windres.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/WindowsPaths.cmake CMakeCache.txt CMakeFiles/4.2.1/CMakeCXXCompiler.cmake CMakeFiles/4.2.1/CMakeRCCompiler.cmake CMakeFiles/4.2.1/CMakeSystem.cmake E$:/Cz_Terminal/engine_cpp/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/sample_strategy/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/signal_schedule/CMakeLists.txt
   pool = console
 
 
 #############################################
 # A missing CMake input file is not an error.
 
-build C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXCompiler.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCXXCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineRCCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeGenericSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCCompiler.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystem.cmake.in C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestCXXCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeTestRCCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Compaq-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX-CXXImportStd.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/HP-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IBMCPP-CXX-DetermineVersionInternal.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IBMClang-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/LCC-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/SunPro-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/VisualAge-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/XL-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/XLClang-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/zOS-CXX-DetermineCompiler.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeInspectCXXLinker.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Determine-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX-ABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Initialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-windres.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/WindowsPaths.cmake CMakeCache.txt CMakeFiles/4.2.1/CMakeCXXCompiler.cmake CMakeFiles/4.2.1/CMakeRCCompiler.cmake CMakeFiles/4.2.1/CMakeSystem.cmake E$:/Cz_Terminal/engine_cpp/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/sample_strategy/CMakeLists.txt: phony
+build C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCXXInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeGenericSystem.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeRCInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Compiler/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Linker/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX-ABI.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU-CXX.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-GNU.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-Initialize.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows-windres.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/Windows.cmake C$:/Program$ Files/CMake/share/cmake-4.2/Modules/Platform/WindowsPaths.cmake CMakeCache.txt CMakeFiles/4.2.1/CMakeCXXCompiler.cmake CMakeFiles/4.2.1/CMakeRCCompiler.cmake CMakeFiles/4.2.1/CMakeSystem.cmake E$:/Cz_Terminal/engine_cpp/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/sample_strategy/CMakeLists.txt E$:/Cz_Terminal/engine_cpp/plugins/signal_schedule/CMakeLists.txt: phony
 
 
 #############################################

@@ -25,10 +25,17 @@ npm install
 ## Testing
 ```bash
 python -m pytest backend/py/tests
+python -m pytest MLtraining/ms_sop21_logit_binance/tests -q
 cd frontend && npm run test:e2e
+```
+
+Repo health:
+```bash
+python tools/dev/repo_health_check.py
 ```
 
 ## Pull Requests
 - Keep changes scoped and documented.
 - Update docs when behavior or APIs change.
 - Add tests for parsing, optimization streaming, or engine behavior when relevant.
+- Keep generated outputs (`Backtesting/results`, `MLtraining/**/runs`) out of commits.

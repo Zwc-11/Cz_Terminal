@@ -5,8 +5,8 @@ import { setApiBaseUrl } from '../api/client'
 const SettingsContext = createContext(null)
 
 const DEFAULTS = {
-  backendUrl: 'http://localhost:8000',
-  wsUrl: 'wss://stream.binance.com:9443/ws/btcusdt@trade',
+  backendUrl: 'http://127.0.0.1:8000',
+  wsUrl: '',
   theme: 'dark',
   symbol: 'BTCUSDT',
   timeframe: '5m',

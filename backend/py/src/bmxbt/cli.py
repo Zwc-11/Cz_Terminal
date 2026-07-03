@@ -19,8 +19,10 @@ from bmxbt.features.footprint import build_footprint_cache, load_footprint_cache
 from bmxbt.io.coverage import coverage_summary, missing_days
 from bmxbt.io.discover import discover_raw_files
 from bmxbt.io.ingest import ingest_dataset
+from bmxbt.io.binance_um_sync import DATASETS_DEFAULT, sync_binance_daily
 from bmxbt.io.scan import scan_lake_ts
 from bmxbt.logging_utils import configure_logging
+from bmxbt.trading_memory.service import TradingMemoryService
 from bmxbt.utils import parse_datetime_range
 from bmxbt.viz.bars_plot import plot_bars, plot_multi_bars
 from bmxbt.viz.equity import plot_equity
@@ -35,6 +37,29 @@ def _split_csv(values: List[str]) -> List[str]:
     if len(merged) == 1 and "," in merged[0]:
         merged = [item.strip() for item in merged[0].split(",") if item.strip()]
     return merged
+
+
+@app.command("trading-memory-init")
+def trading_memory_init() -> None:
+    """Create or migrate the local trading-memory SQLite database."""
+    db_path = TradingMemoryService().initialize()
+    typer.echo(f"initialized trading memory db at {db_path}")
+
+
+@app.command("trading-memory-sync-deepcoin")
+def trading_memory_sync_deepcoin(
+    limit: int = typer.Option(100, "--limit", min=20, max=100, help="Recent Deepcoin orders to scan."),
+    inst_id: str = typer.Option("", "--inst-id", help="Optional instrument filter like BTC-USDT-SWAP."),
+) -> None:
+    """Pull recent Deepcoin executions into the local trading-memory journal."""
+    report = TradingMemoryService().sync_from_deepcoin(limit=limit, inst_id=inst_id or None)
+    typer.echo(
+        "synced deepcoin "
+        f"orders={report.orders_scanned} fills={report.fills_scanned} "
+        f"upserted={report.upserted_trade_count} closed={report.closed_trade_count} open={report.open_trade_count}"
+    )
+    for warning in report.warnings:
+        typer.echo(f"warning: {warning}")
 
 
 @app.command()
@@ -68,6 +93,81 @@ def ingest(
         ingest_dataset(
             settings, dataset, symbol, year, sample=sample, overwrite=overwrite
         )
+
+
+@app.command("sync-binance-um")
+def sync_binance_um_cmd(
+    symbol: str = typer.Option("BTCUSDT", "--symbol", help="Symbol, default: BTCUSDT"),
+    datasets: List[str] = typer.Option(
+        list(DATASETS_DEFAULT),
+        "--datasets",
+        help="Datasets to sync (repeat or comma-separated)",
+    ),
+    market: str = typer.Option("um", "--market", help="Binance futures market"),
+    bootstrap_start_date: str = typer.Option(
+        "",
+        "--bootstrap-start-date",
+        help="If no local data exists, start from this date (YYYY-MM-DD).",
+    ),
+    end_date: str = typer.Option(
+        "",
+        "--end-date",
+        help="Inclusive end date (YYYY-MM-DD). Default: yesterday UTC.",
+    ),
+    overwrite: bool = typer.Option(
+        False,
+        "--overwrite",
+        is_flag=True,
+        help="Re-download files even if they already exist in raw_root.",
+    ),
+    checksum_mode: str = typer.Option(
+        "required",
+        "--checksum-mode",
+        help="required, optional, or off.",
+    ),
+    timeout_s: int = typer.Option(45, "--timeout-s", help="HTTP timeout seconds"),
+    max_retries: int = typer.Option(4, "--max-retries", help="HTTP retry attempts"),
+    max_days: int = typer.Option(
+        0,
+        "--max-days",
+        help="Optional max number of days to sync per dataset for this run.",
+    ),
+    ingest: bool = typer.Option(
+        True,
+        "--ingest/--no-ingest",
+        help="Ingest downloaded ZIPs into lake after sync.",
+    ),
+    build_bars: bool = typer.Option(
+        True,
+        "--build-bars/--no-build-bars",
+        help="Build bars cache for aggTrades years after ingest.",
+    ),
+    bar_tfs: List[str] = typer.Option(
+        ["1m", "5m", "15m"],
+        "--bar-tfs",
+        help="Bar timeframes to build (repeat or comma-separated).",
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", is_flag=True, help="Plan only."),
+) -> None:
+    configure_logging()
+    exit_code = sync_binance_daily(
+        symbol=symbol,
+        datasets=_split_csv(datasets),
+        market=market,
+        bootstrap_start_date=bootstrap_start_date,
+        end_date=end_date,
+        overwrite=overwrite,
+        checksum_mode=checksum_mode,
+        timeout_s=timeout_s,
+        max_retries=max_retries,
+        max_days=max_days,
+        ingest=ingest,
+        build_bars=build_bars,
+        bar_tfs=_split_csv(bar_tfs),
+        dry_run=dry_run,
+    )
+    if exit_code != 0:
+        raise typer.Exit(code=exit_code)
 
 
 @app.command("build-bars")

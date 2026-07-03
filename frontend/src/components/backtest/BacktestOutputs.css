@@ -52,7 +52,8 @@
 
 /* Scrollable table wrapper for blotter */
 .backtest-output__table-wrapper {
-  max-height: 260px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
   border: 1px solid rgba(139, 146, 182, 0.1);
@@ -145,7 +146,8 @@
 .backtest-output__metrics {
   display: grid;
   gap: 6px;
-  max-height: 200px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -169,7 +171,8 @@
 
 /* Logs section */
 .backtest-output__logs {
-  max-height: 200px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   font-family: var(--font-mono, 'JetBrains Mono', monospace);
   color: var(--text-secondary, #94a3b8);

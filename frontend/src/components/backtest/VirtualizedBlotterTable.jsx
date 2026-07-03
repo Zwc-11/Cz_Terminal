@@ -15,7 +15,8 @@ export default function VirtualizedBlotterTable({ rows = [], formatTime, renderV
     { key: 'time', label: 'Time', width: 160 },
     { key: 'side', label: 'Side', width: 60 },
     { key: 'qty', label: 'Qty', width: 60 },
-    { key: 'price', label: 'Price', width: 80 },
+    { key: 'entry', label: 'Entry', width: 80 },
+    { key: 'exit', label: 'Exit', width: 80 },
     { key: 'fee', label: 'Fees', width: 60 },
     { key: 'pnl', label: 'PnL', width: 60 },
     { key: 'position', label: 'Pos', width: 60 }
@@ -41,18 +42,21 @@ export default function VirtualizedBlotterTable({ rows = [], formatTime, renderV
           {renderValue(row.qty)}
         </div>
         <div className="blotter-virt__cell" style={{ width: dataColumns[3].width }}>
-          {renderValue(row.price)}
+          {renderValue(row.entry_price)}
         </div>
         <div className="blotter-virt__cell" style={{ width: dataColumns[4].width }}>
+          {renderValue(row.exit_price)}
+        </div>
+        <div className="blotter-virt__cell" style={{ width: dataColumns[5].width }}>
           {renderValue(row.fee)}
         </div>
         <div
           className={`blotter-virt__cell ${pnl > 0 ? 'pnl-pos' : pnl < 0 ? 'pnl-neg' : ''}`}
-          style={{ width: dataColumns[5].width }}
+          style={{ width: dataColumns[6].width }}
         >
           {renderValue(pnl)}
         </div>
-        <div className="blotter-virt__cell" style={{ width: dataColumns[6].width }}>
+        <div className="blotter-virt__cell" style={{ width: dataColumns[7].width }}>
           {renderValue(row.position)}
         </div>
       </div>

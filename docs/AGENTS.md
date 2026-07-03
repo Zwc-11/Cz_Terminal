@@ -30,4 +30,4 @@ This repository contains the full quant backtesting terminal:
 
 ## Config Location
 - Default file: `shared/config/config.yaml`
-- Overrides: `DATA_ROOT`, `BMXBT_RAW_ROOT`, `BMXBT_LAKE_ROOT`, `BMXBT_CACHE_ROOT`, `BMXBT_DEPTH_LEVELS`, `BMXBT_TIMESTAMP_UNIT`, `BMXBT_SEED`, or `BMXBT_CONFIG`.
+- Overrides: `DATA_ROOT`, `BMXBT_RAW_ROOT`, `BMXBT_LAKE_ROOT`, `BMXBT_CACHE_ROOT`, `BMXBT_JOURNAL_DB_PATH`, `BMXBT_DEPTH_LEVELS`, `BMXBT_TIMESTAMP_UNIT`, `BMXBT_SEED`, or `BMXBT_CONFIG`.

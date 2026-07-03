@@ -31,6 +31,9 @@ export default function SettingsPanel() {
 
   return (
     <div className="settings-panel">
+      <div className="settings-note">
+        Deepcoin API credentials belong on the backend only. This panel should point the UI at your local backend, not store exchange secrets in the browser.
+      </div>
       <label className="settings-field">
         <span>Backend URL</span>
         <input
@@ -40,11 +43,12 @@ export default function SettingsPanel() {
         />
       </label>
       <label className="settings-field">
-        <span>WebSocket URL</span>
+        <span>Legacy WebSocket URL</span>
         <input
           type="text"
           value={form.wsUrl}
           onChange={(event) => setForm({ ...form, wsUrl: event.target.value })}
+          placeholder="Optional legacy stream for the Info screen"
         />
       </label>
       <label className="settings-field">

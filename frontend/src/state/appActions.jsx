@@ -32,7 +32,6 @@ export function AppActionsProvider({ children }) {
           togglePalette()
           return
         case 'help':
-        case 'watch':
         case 'runs':
         case 'orderbook':
         case 'timesales':
@@ -40,6 +39,9 @@ export function AppActionsProvider({ children }) {
         case 'logs':
         case 'settings':
           openPanel(actionId)
+          return
+        case 'watch':
+          navigate('/journal')
           return
         case 'backtest':
           navigate('/backtest')

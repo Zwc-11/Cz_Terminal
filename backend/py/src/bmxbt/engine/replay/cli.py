@@ -92,6 +92,8 @@ def main() -> None:
     deterministic = bool(cfg.get("deterministic", True))
     max_equity_points = int(cfg.get("max_equity_points", 2000))
     progress_interval_ms = int(cfg.get("progress_interval_ms", 200))
+    risk_enabled = bool(cfg.get("risk_enabled", False))
+    risk_limits = cfg.get("risk_limits", {}) or {}
 
     start_dt, end_dt = parse_datetime_range(start, end)
     start_ms = to_ms(start_dt)
@@ -126,6 +128,8 @@ def main() -> None:
         bar_interval_ms=parse_tf_to_ms(bar_interval) if bar_interval else None,
         max_equity_points=max_equity_points,
         progress_interval_ms=progress_interval_ms,
+        risk_enabled=risk_enabled,
+        risk_limits=risk_limits,
     )
 
     perf = PerfTracker()
@@ -187,6 +191,7 @@ def main() -> None:
         "blotter": result.blotter,
         "trades": result.trades,
         "positions": result.positions,
+        "risk_events": result.risk_events,
     }
     _atomic_write_json(result_path, result_payload)
     print(f"[replay] done run_id={run_id} events={result.events_processed}")

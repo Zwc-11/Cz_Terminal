@@ -1,0 +1,112 @@
+We compute SHAP values on held-out samples using TreeExplainer and analyze both global and local structure. Across assets, summary plots consistently highlight a common set of features: order flow imbalance, bid–ask spreads, and VWAP-to-mid deviations dominate mean absolute SHAP. This suggests that the same economic channels drive short-horizon returns irrespective of capitalization, and the stability persists when replacing the training objective with squared error or modestly shifting the prediction horizon.
+
+\begin{figure}[h]
+  \centering
+  \begin{minipage}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{charts/BTC/summary.png}
+    \vspace{2mm}
+    \textbf{BTC}
+  \end{minipage}%
+  \hfill
+  \begin{minipage}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{charts/LTC/summary.png}
+    \vspace{2mm}
+    \textbf{LTC}
+  \end{minipage}%
+  \hfill
+  \begin{minipage}{0.32\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{charts/ETC/summary.png}
+    \vspace{2mm}
+    \textbf{ETC}
+  \end{minipage}
+  \caption{Global SHAP summaries for BTC, LTC, and ETC shown side by side.}
+\end{figure}
+
+Let \(S_j\) denote the mean absolute SHAP for feature \(j\) within a given asset. The rankings induced by \(S_j\) are highly correlated across assets, indicating that variables transmitting liquidity-taking pressure and adverse selection uniformly carry the largest marginal contributions. Beyond rankings, the SHAP dependence curves exhibit consistent shapes across assets: the effect of order flow imbalance on returns is predominantly monotone with concavity at extremes (diminishing incremental impact as pressure accumulates); wider spreads associate with attenuated predictive effects and lower-confidence signals, in line with elevated adverse selection risk and execution costs; and VWAP-to-mid deviations display short-horizon asymmetries coherent with transient pressure followed by microstructure reversion as depth replenishes. 
+
+
+% \begin{figure}[p]
+%   \centering
+%   \includegraphics[width=0.7\linewidth]{charts/ENJ/summary.png}
+%   \caption{Global SHAP summary for ENJ.}
+% \end{figure}
+
+% \begin{figure}[p]
+%   \centering
+%   \includegraphics[width=0.7\linewidth]{charts/ROSE/summary.png}
+%   \caption{Global SHAP summary for ROSE.}
+% \end{figure}
+
+\begin{figure}[h]
+  \centering
+  \begin{minipage}{0.31\textwidth}
+    \includegraphics[width=\linewidth]{charts/BTC/feature1.png}
+    \vspace{2mm}
+    \centering
+    \textbf{BTC}
+  \end{minipage}
+  \hfill
+  \begin{minipage}{0.31\textwidth}
+    \includegraphics[width=\linewidth]{charts/ETC/feature1.png}
+    \vspace{2mm}
+    \centering
+    \textbf{ETC}
+  \end{minipage}
+  \hfill
+  \begin{minipage}{0.31\textwidth}
+    \includegraphics[width=\linewidth]{charts/ROSE/feature1.png}
+    \vspace{2mm}
+    \centering
+    \textbf{ROSE}
+  \end{minipage}
+  \caption{SHAP dependence plots (top feature: orderbook imbalance) for BTC, ETC, and ROSE shown side by side.}
+\end{figure}
+
+Overlaying dependence plots reveals similar slopes near the origin and comparable saturation levels across assets with very different tick sizes and liquidity, pointing to scale-free structure once expressed in relative prices and flows.
+
+
+\subsection{Note on the relation between imbalance effect magnitude and tick size}
+Tick size modulates how order flow pressure translates into discrete price moves and thus shapes the predictive power of top-of-book imbalance. Evidence across assets shows that the predictive effect of imbalance (as captured by SHAP) is stronger for instruments with larger ticks. This is consistent with the microprice mechanism: when ticks are large relative to the local price scale, the probability of an uptick (or downtick) inferred from depth asymmetry maps more directly into the next price change, amplifying the marginal contribution of imbalance features.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.7\linewidth]{charts/shap_std_vs_ticksize.png}
+  \caption{Association between relative tick size and high-quantile imbalance SHAP values across assets. Larger relative ticks correspond to stronger imbalance contributions.}
+\end{figure}
+
+The cross-asset relationship between an estimate of effective tick size (scaled by the average price) and an upper-quantile summary of imbalance SHAP values displays a positive association: assets with larger relative ticks exhibit higher high-quantile SHAP magnitudes for imbalance. This aligns with a discrete-move view of impact and with inventory absorption limits that bind more readily under coarse price grids.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\linewidth]{charts/microprice_vs_mid_price.png}
+  \caption{Microprice versus ticked mid in a depth-replenishment simulation. Imbalance-induced shifts in microprice anticipate discrete mid changes, with stronger effects under coarser ticks.}
+\end{figure}
+
+
+A stylized simulation with replenishing depth illustrates the link between depth asymmetry, the probability of an uptick, and a continuous microprice relative to a ticked mid. The microprice tracks the ticked mid with anticipatory shifts proportional to the imbalance-implied uptick probability, clarifying why coarser ticks strengthen the mapping from imbalance to realized returns at short horizons.
+
+This relationship is further validated by comparing the order book imbalance of a large-tick spot instrument (W/USDT) with the price movements of its corresponding futures contract (W/USDT Perpetual), which has a significantly finer tick size ($10^{-5}$ vs $10^{-4}$). As shown in Figure \ref{fig:small_midprice_pos}, the futures mid-price (which serves as a proxy for the unobserved continuous efficient price) exhibits variations within the wider spot spread that are highly correlated with the spot order book imbalance ($c=0.94$). When the spot book is heavy on the bid side (positive imbalance), the futures price tends to trade near the upper bound of the spot bid-ask spread, and vice versa. This empirical evidence confirms that order book imbalance in large-tick markets effectively acts as a visible proxy for the latent continuous price location within the spread.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\linewidth]{charts/corr_fut_imba.png}
+  \caption{Scatter plot of the smaller-tick futures mid-price position within the larger-tick spot spread  $(2 * (mid_{fut} - bid_{spot}) / (ask_{spot} - bid_{spot}) - 1)$ versus the spot order book imbalance for asset W. The strong positive correlation ($c=0.94$) indicates that spot imbalance accurately reflects the continuous price location.}
+  \label{fig:small_midprice_pos}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\linewidth]{charts/futprice_vs_imba.png}
+  \caption{Plot comparing futures position within spot orderbook spread (top) versus spot orderbook imbalance (bottom) for asset W.}
+  \label{fig:futprice_vs_imba}
+\end{figure}
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.5\linewidth]{figures/shap_rank_correlation.png}
+  \caption{Spearman rank correlation of feature importances (mean absolute SHAP) across assets. High correlation indicates that the most important predictive features are consistent across different cryptocurrencies.}
+\end{figure}

@@ -1,0 +1,15 @@
+risk_enabled: true
+risk_limits:
+  max_order_qty: 2.0
+  max_abs_position_qty: 8.0
+  max_notional_per_order: 150000.0
+  max_leverage: 25.0
+  max_orders_per_min: 180
+  min_order_interval_ms: 40
+  max_limit_deviation_bps: 15.0
+  reduce_only_drawdown_pct: 0.12
+  cancel_only_drawdown_pct: 0.18
+  kill_switch_drawdown_pct: 0.25
+  emergency_volatility_bps: 110.0
+  emergency_toxicity_score: 0.95
+  allow_short: true

@@ -1,0 +1,113 @@
+
+For model evaluation, a rolling time-series cross-validation scheme is utilized. Each cross-validation fold is defined by training on a contiguous historical window and evaluating on subsequent, unseen periods, with a deliberate temporal gap between the training and validation sets. This temporal gap is critical to reduce information leakage, especially from features with slow time dynamics, ensuring that validation faithfully reflects genuine forward-looking predictive performance. The hyperparameters are tuned only within the training window using and inner time-series cross validation. The outer window is never used for tuning.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\linewidth]{charts/wfv.png}
+    \caption{Schematic of walk-forward cross-validation with purging. In each fold, the model is trained on a rolling historical window and evaluated on a sequential future period, with a temporal gap (purge window) in between. This gap helps prevent information leakage by ensuring that slowly evolving features or delayed market responses do not contaminate the validation set, thus providing a more realistic estimate of true, forward-looking predictive performance.}
+  \end{figure}
+
+Two types of objective functions guide the training process. First, the standard squared error (and its associated out-of-fold \(R^2\)) serves as a baseline metric. More importantly for financial returns, we employ the Generalized Mean-Absolute Directional Loss (GMADL) as a metric. For a realized return \(R_i\) and corresponding prediction \(\hat{R}_i\), the GMADL is defined as:
+\[
+\ell_i = -\left(\frac{1}{1+e^{-a R_i \hat{R}_i}} - \frac{1}{2}\right) |R_i|^b, \qquad a, b > 0
+\]
+with the full objective being the mean over all samples. The GMADL explicitly emphasizes directional correctness, rewarding predictions that correctly match the sign of the realized return, and scales contributions by the magnitude of returns. This alignment is vital in return prediction tasks, where the practical utility of a forecast depends more on correct anticipation of large price moves than on minimizing squared error for small, noisy fluctuations. By using GMADL, the model is incentivized to focus on accuracy during periods of significant market action and to ignore trivial, low-amplitude fluctuations that might otherwise dominate squared error. GMADL is used as an evaluation metric, and models are trained with squared error loss funcion and selected by GMADL in-sample performance.
+
+For each asset analyzed, we persist both the model trained to optimize the GMADL objective and the \(R^2\)-optimized variant. Unless otherwise specified, subsequent analyses and explanations are based on the GMADL model, with parallel checks on the alternative to confirm that results are not unduly sensitive to the choice of objective.
+
+\subsection{Performance Metrics}
+
+For each strategy and asset, several indicators are computed to evaluate
+profitability and performance. When evaluating portfolio performance, it is critical to consider not just the return but also the risk of the strategy. In the study, we utilize performance metrics from Michańków et al. (2022) and Ryś and Ślepaczuk (2018).
+
+\vspace{0.5cm}
+\noindent
+\textbf{Annualized Return Compounded}
+
+\noindent
+The Annualized Return Compounded (ARC), is the constant rate of annual return
+over the whole period of investment, so that:
+
+\begin{equation}
+    ARC = \left(\frac{V(t_n)}{V(t_0)}\right)^{1/n} - 1
+\end{equation}
+where: \\
+$V(t_0)$ - the initial value of the investment \\ 
+$V(t_n)$ - the value of the investment at the end of the period \\ 
+$n = t_n - t_0$ - number of years \\ 
+
+\vspace{0.5cm}
+\noindent
+\textbf{Annualized Standard Deviation (ASD)}
+\noindent
+Volatility is a statistical indicator of the variation of returns. Most of the time, 
+security is riskier the more volatile it is. Volatility may be expressed as either the standard
+deviation or variation between returns from the same securities or market index. Volatility
+might be easily switched to annualized values by multiplying the standard deviation of
+the returns by the square root of the number of observations in a year (e.g. 252 for daily
+data of the S\&P 500 Index and 365 for daily data of Bitcoin prices). In our research, we
+use Annualized Standard Deviation (ASD) as a measure of volatility:
+
+\begin{equation}
+    ASD = \sqrt{\frac{1}{N-1}\sum_{t=1}^N (R_t - \hat{R})^2} \cdot \sqrt{n_{year}}
+\end{equation}
+where: \\
+$\hat{R}$ - the average simple return (e.g. daily for daily data) of the given instrument \\ 
+$R_t$ - the simple return during period t \\ 
+$n_{year}$ -  number of observations in a year \\ 
+
+\vspace{0.5cm}
+\noindent
+\textbf{Information Ratio}
+\noindent
+The Sharpe ratio, created by Nobel Prize winner William F. Sharpe, aids investors in
+determining the return on investment relative to its risk. The ratio is the average return
+over the risk-free rate (or some benchmark rate in the case of absolute return strategies)for each unit of volatility or overall risk. We assume a
+zero-rate risk-free rate, therefore instead of Sharpe Ratio we will define this metric as IR:
+
+\begin{equation}
+    IR^* = \frac{ARC}{ASD}
+\end{equation}
+
+\vspace{0.5cm}
+\noindent
+\textbf{Max Drawdown (MDD)}
+\noindent
+A portfolio’s maximum drawdown (MDD) is the largest loss that could be recorded
+between a portfolio’s peak and bottom before a new high is reached. Maximum drawdown serves as a gauge for the potential loss over a certain time frame. Maximum drawdown
+(MDD), a major concern for most investors is a tool used to compare the relative riskiness
+of different investment strategies.
+
+\begin{equation}
+    MDD(T) = \max_{t \in [0, T]}(\max_{t \in [0, T]}V_t - V_\tau)
+\end{equation}
+
+\vspace{0.5cm}
+\noindent
+\textbf{Max Loss Duration (MLD)}
+\noindent
+Maximum Loss Duration (MLD) is the worst (the greatest/longest) period
+between peaks that the investment has experienced. It is expressed in the number of years:
+
+\begin{equation}
+    MLD = \max \frac{m_j - m_i}{S}
+\end{equation}
+\noindent
+for which $Val(m_j) > Val(m_i)$ and $j > i. Val(m_j)$ and $Val(m_i)$ are the values of the local maximums in days $m_j$ and $m_i$ respectively. $m_j$ and mi are the numbers of days indicating
+local maximums of the equity line. The scale parameter S denotes the number of trading
+sessions in a year.
+
+\vspace{0.5cm}
+\noindent
+\textbf{Information Ratio**}
+\noindent
+Kość et al. (2019) in their study use an additional measure to assess the effectiveness of
+the strategy, which is a modification of the Information Ratio measure. This measure also
+takes into account the sign of the portfolio’s rate of return and the maximum drawdown:
+
+\begin{equation}
+    IR^{**} = \frac{ARC^2 \cdot sign(ARC)}{ASD \cdot MDD}
+\end{equation}
+
+
+

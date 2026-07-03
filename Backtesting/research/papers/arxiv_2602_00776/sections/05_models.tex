@@ -1,0 +1,21 @@
+\subsection{Gradient Boosted Decision Trees}
+
+We employ gradient-boosted decision trees, specifically the CatBoost algorithm \citep{CatBoost2018}, to model the prediction target \(\rts\). CatBoost constructs an ensemble of shallow decision trees in a sequential manner, where each new tree corrects the residuals of the previous ensemble, allowing the model to flexibly capture nonlinear relationships, hierarchical effects, and complex interactions among features---patterns that are typical in market microstructure data. CatBoost is particularly well-suited for exploratory model fitting because it handles a wide range of heterogeneous, sometimes sparse or collinear tabular features without the need for extensive preprocessing, such as scaling or explicit encoding of categorical variables. Its built-in regularization and ordered boosting schemes help prevent overfitting, even in the presence of noisy or redundant predictors.
+
+\subsection{Hyperparameter Optimization}
+
+Hyperparameters critically govern the bias--variance trade-off, shaping the model's ability to generalize rather than overfit to idiosyncrasies in the training data. Key parameters include:
+\begin{itemize}
+    \item \textbf{Depth}: determines the interaction order between features.
+    \item \textbf{Iterations and learning rate}: control functional complexity and capacity.
+    \item \(\ell_2\) \textbf{leaf regularization} and \textbf{subsampling temperature}: prevent overfitting.
+    \item \textbf{Discretization granularity}: balances data nuances against noise.
+\end{itemize}
+
+To navigate this high-dimensional search space efficiently, we employ automated hyperparameter optimization using the Optuna framework \citep{optuna}. Rather than relying on exhaustive grid search, Optuna implements a sophisticated Bayesian optimization algorithm (Tree-structured Parzen Estimator, TPE) to find optimal configurations. This process builds a probabilistic surrogate model of the objective function (e.g., out-of-fold validation loss) and uses an acquisition function to balance exploration and exploitation. We sample from broad, weakly informative prior ranges and select the configuration that generalizes best across our time-series cross-validation folds. We select the configuration using inner (training-only) time series cross validation. Performance is reported on outer folds only.
+
+\subsection{Model Interpretation}
+
+After model training, feature attribution is accomplished via SHAP (SHapley Additive exPlanations) \citep{LundbergLee2017}, using the TreeExplainer algorithm to compute values on held-out samples. SHAP provides several advantages compared to more traditional feature importance approaches. Unlike gain- or split-count-based measures that may be biased or local to a specific model realization, SHAP values are grounded in cooperative game theory and provide consistent, locally accurate attributions that account for feature interactions and correlations. This yields trustworthy global importance rankings and enables fine-grained analysis through feature dependence plots, which emulate partial dependence while retaining the conditional distributions and dependencies learned by the models.
+
+We monitor out-of-fold \(R^2\) and the direction-aware objective, and we examine SHAP summaries for logically inconsistent patterns such as dominance by a single proxy or inconsistent signs across folds. In practice, the same few features repeatedly surface as most influential across assets, and their SHAP signs and shapes agree with microstructure priors. For each asset, we carry forward the model that optimizes the GMADL objective for explanation and backtesting, while also retaining the \(R^2\)-optimized model as a robustness check.

@@ -11,7 +11,7 @@ import {
   Tooltip,
   Legend
 } from 'chart.js'
-import { fetchMarketBars, getApiBaseUrl } from '../api/client'
+import { fetchMarketBars } from '../api/client'
 import { useSettings } from '../state/settingsContext'
 import './CandlestickChart.css'
 
@@ -32,28 +32,8 @@ export default function CandlestickChart() {
   const [candleData, setCandleData] = useState([])
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState('')
-  const [sourceLabel, setSourceLabel] = useState('Local')
+  const [sourceLabel, setSourceLabel] = useState('Backend')
   const [sourceNote, setSourceNote] = useState('')
-
-  const fetchBinanceCandles = async (symbol, tf) => {
-    const interval = tf
-    const response = await fetch(
-      `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=120`
-    )
-    if (!response.ok) {
-      throw new Error('Failed to load Binance candles')
-    }
-    const data = await response.json()
-    return data.map((k) => ({
-      time: toLabel(k[0]),
-      open: parseFloat(k[1]),
-      high: parseFloat(k[2]),
-      low: parseFloat(k[3]),
-      close: parseFloat(k[4]),
-      volume: parseFloat(k[5]) * parseFloat(k[4]),
-      isGreen: parseFloat(k[4]) >= parseFloat(k[1])
-    }))
-  }
 
   useEffect(() => {
     if (settings.timeframe) {
@@ -68,44 +48,33 @@ export default function CandlestickChart() {
       setSourceNote('')
       try {
         const symbol = settings.symbol || 'BTCUSDT'
-        const backendUrl = getApiBaseUrl()
-        if (backendUrl) {
-          try {
-            const response = await fetchMarketBars({
-              symbol,
-              tf: timeframe
-            })
-            const rows = response.rows || []
-            if (rows.length === 0) {
-              throw new Error('No local bars available')
-            }
-            const sliced = rows.slice(-120)
-            const candles = sliced.map((bar) => {
-              const ts = Number(bar.ts)
-              const tsMs = Number.isFinite(ts) ? (ts < 1e12 ? ts * 1000 : ts) : 0
-              return {
-                time: toLabel(tsMs),
-                open: Number(bar.open),
-                high: Number(bar.high),
-                low: Number(bar.low),
-                close: Number(bar.close),
-                volume: Number(bar.volume ?? 0),
-                isGreen: Number(bar.close) >= Number(bar.open)
-              }
-            })
-            setCandleData(candles)
-            setSourceLabel('Local')
-            setLoading(false)
-            return
-          } catch (error) {
-            setSourceNote('Backend unavailable, using Binance API')
-          }
+        const response = await fetchMarketBars({
+          symbol,
+          tf: timeframe
+        })
+        const rows = response.rows || []
+        if (rows.length === 0) {
+          throw new Error('No backend bars available')
         }
-        const candles = await fetchBinanceCandles(symbol, timeframe)
+        const sliced = rows.slice(-120)
+        const candles = sliced.map((bar) => {
+          const ts = Number(bar.ts)
+          const tsMs = Number.isFinite(ts) ? (ts < 1e12 ? ts * 1000 : ts) : 0
+          return {
+            time: toLabel(tsMs),
+            open: Number(bar.open),
+            high: Number(bar.high),
+            low: Number(bar.low),
+            close: Number(bar.close),
+            volume: Number(bar.volume ?? 0),
+            isGreen: Number(bar.close) >= Number(bar.open)
+          }
+        })
         setCandleData(candles)
-        setSourceLabel('Binance')
+        setSourceLabel('Backend')
       } catch (error) {
         setStatus(error.message || 'Failed to load candles')
+        setSourceNote('The chart now relies on the backend market data path.')
       }
       setLoading(false)
     }

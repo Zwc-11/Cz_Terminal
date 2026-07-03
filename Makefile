@@ -1,4 +1,4 @@
-.PHONY: backend-install backend-help backend-test frontend-install frontend-dev reset-data check ingest-klines serve
+.PHONY: backend-install backend-help backend-test frontend-install frontend-dev reset-data check ingest-klines serve ml-test backtesting-paper backtesting-paper-full quality repo-health
 
 backend-install:
 	python -m pip install -e backend/py[dev]
@@ -28,3 +28,19 @@ reset-data:
 check: backend-test
 	@echo "Backend tests passed"
 	@echo "Run 'make frontend-dev' and 'make serve' to test UI manually"
+
+ml-test:
+	cd MLtraining/ms_sop21_logit_binance && python -m pytest -q
+
+backtesting-paper:
+	python Backtesting/runners/run_paper_strategies.py
+
+backtesting-paper-full:
+	python Backtesting/runners/run_paper_strategies_full_dataset.py
+
+quality: backend-test ml-test
+	cd frontend && npm run lint
+	@echo "Quality checks passed"
+
+repo-health:
+	python tools/dev/repo_health_check.py

@@ -52,3 +52,17 @@ def on_bar(bar, market, portfolio, orders):
 ```
 
 Strategies are executed in a causal order with no look-ahead.
+
+## Paper Strategy Backtests
+
+Research-inspired strategy implementations that run on the trade-by-trade replay engine are under:
+
+- `Backtesting/strategies/explainable_microstructure/`
+- `Backtesting/strategies/nn_trading/`
+- `Backtesting/strategies/lasso_factor/`
+
+Run all three and generate a combined report:
+
+```powershell
+E:\Cz_Terminal\.venv\Scripts\python.exe Backtesting/runners/run_paper_strategies.py
+```

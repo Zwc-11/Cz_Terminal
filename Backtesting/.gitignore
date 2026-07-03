@@ -27,3 +27,10 @@ Binance_data/
 
 # Legacy/accidental copies
 CZ66btc/
+
+# Backtesting outputs
+results/**
+!results/.gitignore
+**/artifacts/**
+!**/artifacts/.gitignore
+catboost_info/

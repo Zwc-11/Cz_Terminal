@@ -2,13 +2,14 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: calc(var(--function-bar-height, 36px) + 16px) 16px 24px;
-  min-height: 100vh;
+  padding: 0;
+  min-height: calc(100vh - var(--top-bar-height, 36px) - var(--bottom-bar-height, 28px));
 }
 
 .info-nav {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 .info-nav__button {

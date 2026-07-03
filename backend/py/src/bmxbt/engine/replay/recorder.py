@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -11,6 +11,7 @@ class ReplayRecorder:
     blotter: List[Dict[str, float]] = field(default_factory=list)
     positions: List[Dict[str, float]] = field(default_factory=list)
     fills: List[Dict[str, float]] = field(default_factory=list)
+    risk_events: List[Dict[str, Any]] = field(default_factory=list)
 
     def record_equity(self, ts: int, equity: float, drawdown: Optional[float] = None) -> None:
         self.equity_points.append({"ts": ts, "equity": equity, "drawdown": drawdown or 0.0})
@@ -49,3 +50,6 @@ class ReplayRecorder:
         self.blotter.append(row)
         self.fills.append(row)
         return row
+
+    def record_risk_event(self, payload: Dict[str, Any]) -> None:
+        self.risk_events.append(payload)

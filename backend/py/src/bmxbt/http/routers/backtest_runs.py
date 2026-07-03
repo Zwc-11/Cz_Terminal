@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List
+
+from fastapi import APIRouter, HTTPException, WebSocket
+
+from bmxbt.api_helpers import load_market_bars
+from bmxbt.backtest.engine import TradeFill, execute_orders
+from bmxbt.config import load_settings
+from bmxbt.engine.metrics import compute_metrics
+from bmxbt.io.scan import scan_lake_ts
+from bmxbt.utils import parse_tf_to_ms
+
+from ..backtest_utils import (
+    build_blotter_from_fills,
+    build_blotter_from_trades,
+    build_orders,
+    equity_and_positions,
+    fills_from_price,
+    rows_from_data,
+    trades_from_fills,
+)
+from ..contracts import (
+    ApiResponse,
+    BlotterData,
+    BlotterRow,
+    EquityData,
+    EquityPoint,
+    PositionRow,
+    PositionsData,
+    RunRequest,
+    RunResponse,
+    RunStatusData,
+    TradeRow,
+    TradesData,
+)
+from ..runtime import API_VERSION, RUNS, logger
+
+
+router = APIRouter()
+
+
+@router.post("/runs", response_model=ApiResponse[RunResponse])
+def create_run(request: RunRequest) -> ApiResponse[RunResponse]:
+    settings = load_settings()
+    if not request.start or not request.end:
+        raise HTTPException(status_code=400, detail="start/end are required")
+    if request.slippage_model not in {"depth", "none", "bps"}:
+        raise HTTPException(status_code=400, detail="Invalid slippage_model")
+    if request.execution_timing not in {"next_open", "same_close"}:
+        raise HTTPException(status_code=400, detail="Invalid execution_timing")
+
+    bars_df, _ = load_market_bars(
+        settings.cache_root,
+        settings.lake_root,
+        request.symbol,
+        request.tf,
+        request.start,
+        request.end,
+    )
+    if bars_df.is_empty():
+        raise HTTPException(status_code=404, detail="Bars not found. Build bars cache or ingest indexPriceKlines.")
+    bars_df = bars_df.rename({"ts": "bar_ts"})
+    tf_ms = parse_tf_to_ms(request.tf)
+    orders = build_orders(bars_df, qty=1.0, tf_ms=tf_ms, timing=request.execution_timing)
+
+    fills: List[TradeFill]
+    if request.slippage_model == "depth":
+        book_lf = scan_lake_ts(
+            settings.lake_root,
+            "bookDepth",
+            request.symbol,
+            request.start,
+            request.end,
+            columns=None,
+        )
+        if book_lf is not None:
+            book_df = book_lf.collect()
+            if not book_df.is_empty():
+                fills = execute_orders(
+                    orders,
+                    book_df,
+                    settings.depth_levels,
+                    request.fees_bps,
+                    use_rust=True,
+                )
+            else:
+                logger.warning("bookDepth data empty for range, falling back to price-based slippage")
+                fills = fills_from_price(orders, bars_df, request.fees_bps, "bps", request.slippage_bps)
+        else:
+            logger.warning("bookDepth data not found for range, falling back to price-based slippage")
+            fills = fills_from_price(orders, bars_df, request.fees_bps, "bps", request.slippage_bps)
+    else:
+        fills = fills_from_price(
+            orders,
+            bars_df,
+            request.fees_bps,
+            request.slippage_model,
+            request.slippage_bps,
+        )
+
+    equity_df, positions_df = equity_and_positions(bars_df, fills)
+    trades = trades_from_fills(fills)
+    metrics = compute_metrics(equity_df, trades, positions_df, tf_ms)
+    run_id = f"RUN-{uuid.uuid4().hex[:8]}"
+    RUNS[run_id] = {
+        "equity": equity_df,
+        "positions": positions_df,
+        "trades": trades,
+        "metrics": metrics,
+        "blotter": build_blotter_from_fills(fills, trades),
+        "created_at": datetime.now(tz=timezone.utc).isoformat(),
+    }
+    return ApiResponse(data=RunResponse(run_id=run_id))
+
+
+@router.get("/runs/{run_id}/metrics", response_model=ApiResponse[Dict[str, Any]])
+def run_metrics(run_id: str) -> ApiResponse[Dict[str, Any]]:
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return ApiResponse(data=run["metrics"])
+
+
+@router.get("/runs/{run_id}/equity", response_model=ApiResponse[EquityData])
+def run_equity(run_id: str) -> ApiResponse[EquityData]:
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    rows = rows_from_data(run.get("equity"))
+    return ApiResponse(data=EquityData(rows=[EquityPoint(**row) for row in rows]))
+
+
+@router.get("/runs/{run_id}/blotter", response_model=ApiResponse[BlotterData])
+def run_blotter(run_id: str) -> ApiResponse[BlotterData]:
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    blotter = run.get("blotter") or build_blotter_from_trades(run.get("trades", []))
+    return ApiResponse(data=BlotterData(rows=[BlotterRow(**row) for row in blotter]))
+
+
+@router.get("/runs/{run_id}/trades", response_model=ApiResponse[TradesData])
+def run_trades(run_id: str) -> ApiResponse[TradesData]:
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return ApiResponse(data=TradesData(rows=[TradeRow(**row) for row in run["trades"]]))
+
+
+@router.get("/runs/{run_id}/positions", response_model=ApiResponse[PositionsData])
+def run_positions(run_id: str) -> ApiResponse[PositionsData]:
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    rows = rows_from_data(run.get("positions"))
+    return ApiResponse(data=PositionsData(rows=[PositionRow(**row) for row in rows]))
+
+
+@router.get("/runs/status", response_model=ApiResponse[RunStatusData])
+def run_status() -> ApiResponse[RunStatusData]:
+    last_id = next(reversed(RUNS), None) if RUNS else None
+    payload = RunStatusData(active=False, id=last_id, progress=0, events_per_sec=0)
+    return ApiResponse(data=payload)
+
+
+@router.websocket("/ws/runs/{run_id}")
+async def run_ws(ws: WebSocket, run_id: str) -> None:
+    await ws.accept()
+    if run_id not in RUNS:
+        await ws.send_json({"version": API_VERSION, "status": "error", "message": "Run not found"})
+        await ws.close()
+        return
+    await ws.send_json(
+        {
+            "version": API_VERSION,
+            "status": "completed",
+            "progress": 100,
+            "eventsPerSec": 0,
+        }
+    )
+    await ws.close()

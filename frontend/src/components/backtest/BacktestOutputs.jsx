@@ -13,6 +13,28 @@ const renderValue = (value) => {
   return String(value)
 }
 
+const PERCENT_KEYS = new Set([
+  'total_return',
+  'max_drawdown',
+  'win_rate',
+  'cagr',
+  'exposure_time'
+])
+
+const renderMetricValue = (key, value) => {
+  if (value === null || value === undefined) {
+    return '--'
+  }
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return '--'
+    if (PERCENT_KEYS.has(key)) {
+      return `${(value * 100).toFixed(2)}%`
+    }
+    return value.toFixed(2)
+  }
+  return String(value)
+}
+
 const normalizeTs = (value) => {
   if (value === null || value === undefined) {
     return null
@@ -68,41 +90,53 @@ export default function BacktestOutputs({ blotter, metrics, logs }) {
     const endMs = parseDateBound(endDate, true)
     const minPnlValue = minPnl !== '' ? Number(minPnl) : null
 
-    return rows.filter((row) => {
+    return rows.reduce((acc, row) => {
+      const sideValue = String(row.side || '').toUpperCase()
+      const entryPrice = row.entry_price ?? row.entry ?? (sideValue === 'BUY' ? row.price : undefined)
+      const exitPrice = row.exit_price ?? row.exit ?? (sideValue === 'SELL' ? row.price : undefined)
+      const normalizedRow = {
+        ...row,
+        entry_price: entryPrice,
+        exit_price: exitPrice,
+        side: sideValue || row.side
+      }
+
       if (sideFilter !== 'all') {
-        const side = String(row.side || '').toUpperCase()
-        if (side !== sideFilter) {
-          return false
+        if (sideValue !== sideFilter) {
+          return acc
         }
       }
-      const ts = normalizeTs(row.time || row.ts)
+      const ts = normalizeTs(normalizedRow.time || normalizedRow.ts)
       if (startMs && ts !== null && ts < startMs) {
-        return false
+        return acc
       }
       if (endMs && ts !== null && ts > endMs) {
-        return false
+        return acc
       }
       if (minPnlValue !== null && !Number.isNaN(minPnlValue)) {
-        const pnl = Number(row.pnl)
+        const pnl = Number(normalizedRow.pnl)
         if (!Number.isNaN(pnl) && pnl < minPnlValue) {
-          return false
+          return acc
         }
       }
       if (term) {
         const haystack = [
-          row.side,
-          row.qty,
-          row.price,
-          row.fee,
-          row.pnl,
-          row.position
+          normalizedRow.side,
+          normalizedRow.qty,
+          normalizedRow.price,
+          normalizedRow.entry_price,
+          normalizedRow.exit_price,
+          normalizedRow.fee,
+          normalizedRow.pnl,
+          normalizedRow.position
         ].map((val) => String(val ?? '')).join(' ').toLowerCase()
         if (!haystack.includes(term)) {
-          return false
+          return acc
         }
       }
-      return true
-    })
+      acc.push(normalizedRow)
+      return acc
+    }, [])
   }, [blotter, endDate, minPnl, searchTerm, sideFilter, startDate])
 
   const useVirtual = filteredBlotter.length > 500
@@ -161,7 +195,8 @@ export default function BacktestOutputs({ blotter, metrics, logs }) {
                   <th>Time</th>
                   <th>Side</th>
                   <th>Qty</th>
-                  <th>Price</th>
+                  <th>Entry</th>
+                  <th>Exit</th>
                   <th>Fees</th>
                   <th>PnL</th>
                   <th>Pos</th>
@@ -175,7 +210,8 @@ export default function BacktestOutputs({ blotter, metrics, logs }) {
                       {row.side || '--'}
                     </td>
                     <td>{renderValue(row.qty)}</td>
-                    <td>{renderValue(row.price)}</td>
+                    <td>{renderValue(row.entry_price)}</td>
+                    <td>{renderValue(row.exit_price)}</td>
                     <td>{renderValue(row.fee)}</td>
                     <td className={row.pnl > 0 ? 'pnl-pos' : row.pnl < 0 ? 'pnl-neg' : ''}>
                       {renderValue(row.pnl)}
@@ -196,7 +232,7 @@ export default function BacktestOutputs({ blotter, metrics, logs }) {
             Object.entries(metrics).map(([key, value]) => (
               <div key={key} className="metric-row">
                 <span>{key}</span>
-                <span>{renderValue(value)}</span>
+                <span>{renderMetricValue(key, value)}</span>
               </div>
             ))
           ) : (

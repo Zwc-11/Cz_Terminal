@@ -64,8 +64,17 @@ export default function InfoDashboard() {
   return (
     <div className="info-dashboard">
       <div className="info-nav">
+        <Link className="info-nav__button" to="/">
+          TERM / Workspace
+        </Link>
+        <Link className="info-nav__button" to="/journal">
+          JRNL / Trading Memory
+        </Link>
         <Link className="info-nav__button" to="/backtest">
           BTST / Backtesting Terminal
+        </Link>
+        <Link className="info-nav__button" to="/research/polymarket15m">
+          Research / Polymarket 15m
         </Link>
       </div>
 

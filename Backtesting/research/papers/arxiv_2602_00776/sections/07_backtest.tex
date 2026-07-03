@@ -1,0 +1,85 @@
+\subsection{Taker Execution}
+
+We assess economic significance using a conservative taker execution framework (submitting market orders to buy or sell based on the model signal) designed to understate performance. Signals are derived from model outputs by applying a symmetric threshold \(\theta\) and taking the sign of the prediction when \(|\hat R_t|>\theta\). The prediction target is a 3-second mid-price return, while position managment is even driven, therefore holding times can be shorter than 3 seconds.Positions are adjusted only on signal changes to avoid spurious turnover.
+
+Buys are executed at the best ask and sells at the best bid, reflecting realistic taker costs. Inventory is marked to the unfavorable side of the book (longs to the bid, shorts to the ask) so that unrealized PnL is systematically penalized relative to mid-marking. Cash accounts are updated at each trade; equity equals cash plus marked inventory value. This construction ensures that any reported PnL is not an artifact of optimistic pricing.
+
+We use fixed notional trades to isolate signal quality from leverage choices. Optional proportional costs can be introduced to reflect taker fees; we report gross and fee adjusted returns using taker fee. Latency is not explicitly modeled; results should be interpreted as an upper bound in the fastest regime.
+
+We summarize results by metrics explained in the methodology section. Equity curves provide a visual diagnostic of signal stability and resilience to brief regime shifts. Thresholds \(\theta\) are selected to balance participation and confidence; higher thresholds concentrate trades on high-magnitude forecasts with improved precision but reduced activity.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{charts/taker_equity_curve.png}
+    \caption{Equity curve for the taker backtest.}
+    \label{fig:taker_equity}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \rule{\textwidth}{0.4pt}
+    \input{charts/taker_metrics.tex}
+    \rule{\textwidth}{0.4pt}
+    \caption{Rounded summary statistics for the taker backtest across assets. ARC = Annualized return on capital, ASD = annualized standard deviation, IR = information ratio, MDD = max drawdown, MLDyears = max loss duration (years)}
+    \label{tab:taker_metrics_manual}
+\end{table}
+
+
+\subsection{Maker Execution}
+
+We also evaluate a market-maker framework using identical signals but maker-style execution. Positions are entered passively by posting limit orders at the bid (for buys) or ask (for sells), with fills simulated based on subsequent trade-through and queue priority models. As in the taker test, equity is marked pessimistically (long inventory to bid, short to ask) to avoid overstatement from optimistic mid-point assumptions.
+
+Maker PnL thus captures revenue from spread capture and signal efficacy, net of adverse selection and missed fills. Costs include potential adverse selection, but not taker fees, making results directly comparable to standard market making. Fixed notional position sizing is used for comparability.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{charts/maker_equity_curve.png}
+    \caption{Equity curve for the maker backtest.}
+    \label{fig:maker_equity}
+\end{figure}
+
+\begin{table}[h!]
+    \centering
+    \small
+    \rule{\textwidth}{0.4pt}
+    \input{charts/maker_metrics.tex}
+    \rule{\textwidth}{0.4pt}
+    \caption{Rounded summary statistics for the maker backtest across assets. ARC = Annualized return on capital, ASD = annualized standard deviation, IR = information ratio, MDD = max drawdown, MLDyears = max loss duration (years)}
+    \label{tab:maker_metrics_manual}
+\end{table}
+
+\subsection{Combined Strategy and Discussion}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{charts/avg_equity_curve.png}
+    \caption{Equity curve for the averaged backtest.}
+    \label{fig:avg_equity}
+\end{figure}
+
+\begin{table}[h!]
+    \centering
+    \small
+    \input{charts/joined_metrics.tex}
+    \caption{Rounded summary statistics for the averaged backtest across assets. ARC = Annualized return on capital, ASD = annualized standard deviation, IR = information ratio, MDD = max drawdown, MLDyears = max loss duration (years)}
+    \label{tab:joined_metrics_manual}
+\end{table}
+
+We additionally evaluated a blended strategy allocating 50\% of capital to the taker execution and 50\% to the maker execution. While the strategies exhibit negative correlation during extreme events like the October 10th flash crash, they remain positively correlated during normal regimes as they rely on identical predictive features. Consequently, although the equal-weighted combination reduces some volatility, the generally weaker performance of the maker component tends to drag down the aggregate results compared to the pure taker approach. This reinforces the finding that, for these specific predictive signals, the information advantage is most effectively monetized through immediate liquidity taking rather than passive provision, particularly given the adverse selection risks inherent in simple limit order strategies.
+
+Overall, both taker and maker strategies exhibit profitability across most assets, but there are notable differences in their performance profiles. The maker strategy generally achieves higher annualized returns on capital (ARC) and information ratios (IR) for the top coin (BTC) and respectable performance on others, though with more modest results or even slight losses on less liquid assets like LTC. The taker strategy, while profitable in aggregate, shows a particularly outsized return for ROSE, largely due to the extreme event on 2025-10-10.
+
+\begin{table}[h!]
+    \centering
+    \footnotesize
+    \input{charts/ttest_table.tex}
+    \caption{T-test results for the taker and maker backtest across assets (results statistically significant at $5\%$ level are bolded).}
+    \label{tab:ttest_table}
+\end{table}
+
+The t-test table (\autoref{tab:ttest_table}) shows which strategies have mean returns statistically different from buy and hold mean return. For taker strategies, the p-value is below $0.05$ for ETC, ENJ, and ROSE, indicating statistical significance, while for BTC and LTC, the results are not significant. For maker strategies, all p-values exceed $0.05$, so the null hypothesis of zero mean returns cannot be rejected for any asset in the maker backtest. Thus, only the taker strategies on ETC, ENJ, and ROSE demonstrate statistically significant outperformance at the $5\%$ level.
+
+This disparity during the flash crash can be understood in microstructure terms. In such rapid price dislocation, taker strategies, able to execute instantly at available prices, can capitalize on large directional moves and exploit temporary liquidity gaps, thus achieving windfall profits if the model correctly predicts the direction. In contrast, makers provide passive liquidity and are exposed to adverse selection: during abrupt crashes, their outstanding limit orders (especially stale bids) may be aggressively lifted, leading to significant losses before they can adjust quotes or inventory. This vulnerability to "picking off" risk explains the observed drawdown for makers during extreme events, whereas takers benefit from flexibility and speed at the cost of paying the spread and fees in normal conditions.
+
+Therefore, while maker strategies generally offer steady spread capture and lower risk under ordinary conditions, they bear heightened exposure during disorderly markets. Taker strategies, conversely, are more robust to regime shifts but may incur higher steady-state costs. The specific outcomes observed highlight this fundamental microstructural distinction.

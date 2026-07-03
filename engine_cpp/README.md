@@ -1,8 +1,13 @@
-# C++ Replay Engine (Scaffold)
+# C++ Replay And Trading Memory Core
 
-This directory contains a minimal C++20 replay engine scaffold. It focuses on the hot-path
-event loop and provides a strategy interface that can be implemented as a DLL plugin or
-via a file-based Python bridge (bar-driven, non-blocking).
+This directory contains the C++20 hot-path runtime for Cz Terminal. It currently includes:
+- replay engine scaffolding for deterministic event playback
+- strategy plugin support
+- trading-memory core scaffolding for exchange event normalization, trade reconstruction, and rule evaluation
+
+The design intent is:
+- C++ owns latency-sensitive live/event-driven logic
+- Python owns analytics, reporting, and ML iteration
 
 ## Build
 ```bash

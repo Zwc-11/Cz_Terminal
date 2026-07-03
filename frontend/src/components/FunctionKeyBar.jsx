@@ -13,6 +13,9 @@ export default function FunctionKeyBar() {
     if (activePanel === actionId) {
       return true
     }
+    if (actionId === 'watch' && location.pathname.startsWith('/journal')) {
+      return true
+    }
     if (actionId === 'backtest' && location.pathname.startsWith('/backtest')) {
       return true
     }

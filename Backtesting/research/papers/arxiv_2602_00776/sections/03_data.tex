@@ -1,0 +1,38 @@
+The dataset consists of multiple cryptocurrencies spanning a range of liquidity conditions, aiming to capture the diversity of market microstructure effects. At the start of the dataset period (January 1, 2022), these assets occupied market capitalization ranks 1, 20, 40, 60, and 100, respectively\footnote{\url{https://coinmarketcap.com/historical/20220102/}}, providing a broad cross-section from the most liquid to smaller-cap coins. We construct synchronized time series for each asset, pairing sub-second top-of-book quotes with trade records to obtain a detailed view of the order book dynamics and trading activity. The data is sourced from Binance Futures perpetual contract order books and trades on 1-second frequency starting from January 1st, 2022 up to October 12th, 2025. 
+
+Our prediction target is the logarithmic return of the mid price over a short horizon, specifically:
+
+\begin{equation}
+    \rts = \log(\midp_{t+3\,s}/\midp_t) \text{ where } \midp_t = \frac{ask_0 + bid_0}{2}
+\end{equation}
+
+Log returns are preferred in financial modeling because they are symmetric in terms of impact on equity returns for positive and negative moves, additive over time, and naturally account for compounding, which simplifies statistical analysis. In addition, this choice reduces sensitivity to large price changes in absolute terms and facilitates comparison across assets with very different price levels. Using a short prediction horizon helps to isolate microstructural effects while minimizing issues related to overlapping information or delayed market reactions.
+
+The features selected for modeling can be grouped into several intuitive families, each motivated by specific a priori hypotheses about market behavior:
+\begin{itemize}
+    \item \textbf{Top-of-book metrics} (such as the mid price, spread, and level 1 volumes) are designed to reflect immediate liquidity and trading costs. For example, a wider spread may indicate deteriorated liquidity or greater uncertainty, potentially foreshadowing price movements. High or unbalanced top-of-book volumes might signal supply and demand imbalances at the best available prices.
+    \item \textbf{Order flow and trade imbalance features} (e.g., net traded volume or measures like signed order flow) aim to capture the ongoing pressure exerted by aggressive traders. Persistent buying or selling is often associated with short-term market impact, as liquidity providers adjust quotes in response to observed order flow.
+    \item \textbf{Deviations of VWAP from the mid price} (for both buy and sell trades) are included to quantify how recent trading activity has occurred at prices away from the midpoint, which can be indicative of latent pressure or the presence of informed trading. Large deviations might point to short-term adverse selection or one-sided interest in the order book.
+\end{itemize}
+Deep order book levels and redundant aggregates are omitted to avoid introducing noise and to maintain feature sets that are robust and interpretable across different markets.
+
+In terms of preprocessing, feature construction is aligned precisely in time using forward filling for short-lived gaps to mirror the real-time availability of order book data. Any samples missing essential information are excluded from the analysis. Importantly, we deliberately retain each feature in its original scale and units. This is because our chosen models (ensemble tree methods) are insensitive to monotonic transformations and can internally learn appropriate splits or thresholds regardless of feature scaling. As a result, explicit rescaling or normalization is unnecessary, and the model remains free to discover the most relevant functional relationships.
+
+Relative measures such as spreads-to-mid or VWAP-to-mid deviations are preferred as input features whenever possible. These ratios are inherently scale-invariant, supporting direct comparison of feature effects across assets, even when absolute price levels or tick sizes differ substantially. This comparability is especially important when interpreting global feature importances or dependence plots produced by model explanations such as SHAP.
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{charts/ENJ/all_features_correlation.png}
+    \caption{ENJ}
+  \end{subfigure}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{charts/ETC/all_features_correlation.png}
+    \caption{ETC}
+  \end{subfigure}
+  \begin{subfigure}{0.32\textwidth}
+    \includegraphics[width=\linewidth]{charts/ROSE/all_features_correlation.png}
+    \caption{ROSE}
+  \end{subfigure}
+  \caption{The raw feature correlation heatmap shows some common patterns across assets, such as positive correlation in spreads and volatility, positive correlation in cumulative depths on the same side across various levels, or negative correlation in order book imbalance and VWAP-to-mid deviations. Correlation values remain quite similar across assets.}
+\end{figure}

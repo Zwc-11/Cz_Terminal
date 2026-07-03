@@ -1,13 +1,14 @@
 .terminal-shell {
   min-height: 100vh;
   background: var(--bg-primary);
+  isolation: isolate;
 }
 
 .terminal-container {
   min-height: 100vh;
-  padding: calc(var(--top-bar-height) + 16px) 20px calc(var(--bottom-bar-height) + 24px);
-  max-width: 1920px;
+  width: min(100%, var(--shell-max-width));
   margin: 0 auto;
+  padding: var(--shell-top-offset) var(--shell-inline-padding) var(--shell-bottom-offset);
 }
 
 .dashboard-grid {

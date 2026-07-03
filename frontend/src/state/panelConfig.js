@@ -10,10 +10,10 @@
   {
     id: 'watch',
     key: 'F2',
-    label: 'WATCH',
-    command: 'WATCH',
-    description: 'Watchlist pane',
-    keywords: ['watch', 'watchlist']
+    label: 'JRNL',
+    command: 'JRNL',
+    description: 'Trading journal workspace',
+    keywords: ['journal', 'jrnl', 'trades']
   },
   {
     id: 'backtest',

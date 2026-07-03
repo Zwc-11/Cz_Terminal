@@ -1,0 +1,14 @@
+The empirical invariances documented here point toward a scale-free description of short-horizon price formation. Expressed in relative prices and flows, the mapping from microstructure state to returns appears stable across market capitalization tiers. This aligns with theories in which liquidity provision internalizes inventory risk and adverse selection similarly irrespective of asset size, once scaled by local liquidity and tick structure.
+
+Interpretability gains from SHAP are substantive. Importance hierarchies validate that a small set of features,order flow imbalance, spreads, and VWAP deviations,drive most predictive power, while dependence shapes quantify monotonicities, asymmetries, and saturation. These diagnostics help discriminate genuine economic channels from dataset-specific proxies and provide actionable guidance for risk controls (e.g., deactivating signals in wide-spread regimes) and execution design.
+
+Our primary novelty and contribution to existing literature is the robustness analysis of the model during the major flash crash, where we validate whether the patterns observed in normal market conditions persist under tail events. We find that the taker strategy performs well during the flash crash, while the maker strategy suffers significant losses. This suggests that the taker strategy is more robust to extreme market conditions, while the maker strategy is more vulnerable.
+
+From a deployment perspective, universal feature libraries enable rapid porting of predictive models across assets with minimal re-engineering. The observed concavity in dependence suggests diminishing marginal returns to liquidity-taking pressure, arguing for conservative sizing at extremes and caution when extrapolating beyond the observed domain. The robustness of results across objectives and horizons further supports operational reliability.
+
+Limitations include the focus on a single short horizon, potential venue- or regime-specific effects, and the use of a single model family. Extending to cross-venue consolidation, dynamic horizons, and alternative interpretable models would strengthen external validity. Causal identification of order flow effects remains an open avenue, potentially via instrumental strategies or market design changes that induce exogenous variation in liquidity and flow.
+
+
+We demonstrate that a compact set of order book and trade features yields similar predictive importance and SHAP dependence shapes across cryptocurrencies spanning market capitalization tiers. This universality aligns with microstructure theory and supports the portability of feature libraries across assets.
+
+Under a conservative taker execution, forecasts translate into tradable signals. Robustness checks confirm stability to thresholds, fees, splits, and objectives. We view these results as evidence for shared microstructure features and a foundation for scalable, cross-asset short-horizon modeling in crypto markets.

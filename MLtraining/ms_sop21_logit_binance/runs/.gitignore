@@ -1,0 +1,3 @@
+# Keep directory, ignore generated run folders.
+*
+!.gitignore

@@ -1,6 +1,10 @@
+E:/Cz_Terminal/engine_cpp/build/CMakeFiles/trading_memory_core.dir
 E:/Cz_Terminal/engine_cpp/build/CMakeFiles/replay_engine.dir
 E:/Cz_Terminal/engine_cpp/build/CMakeFiles/edit_cache.dir
 E:/Cz_Terminal/engine_cpp/build/CMakeFiles/rebuild_cache.dir
 E:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/CMakeFiles/sample_strategy.dir
 E:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/CMakeFiles/edit_cache.dir
 E:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/CMakeFiles/rebuild_cache.dir
+E:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule/CMakeFiles/signal_schedule.dir
+E:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule/CMakeFiles/edit_cache.dir
+E:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule/CMakeFiles/rebuild_cache.dir

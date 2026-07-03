@@ -75,7 +75,7 @@ const buildVolumeData = (bars) =>
 
 const buildMarkers = (trades) => {
   if (!trades || trades.length === 0) return []
-  return trades.flatMap((trade) => {
+  const markers = trades.flatMap((trade) => {
     const entryTime = toEpochSeconds(trade.ts_entry ?? trade.entry_ts)
     const exitTime = toEpochSeconds(trade.ts_exit ?? trade.exit_ts ?? trade.entry_ts)
     const isLong = trade.side === 'long'
@@ -87,7 +87,7 @@ const buildMarkers = (trades) => {
     return [
       {
         time: entryTime,
-        position: 'belowBar',
+        position: 'inBar',
         color: isLong ? '#22c55e' : '#ef4444',
         shape: isLong ? 'arrowUp' : 'arrowDown',
         text: `Entry ${trade.qty}@${entryPrice?.toFixed?.(2) ?? '--'}`
@@ -101,6 +101,13 @@ const buildMarkers = (trades) => {
       }
     ]
   })
+  const positionOrder = { belowBar: 0, inBar: 1, aboveBar: 2 }
+  return markers
+    .filter((marker) => marker && marker.time !== null && marker.time !== undefined)
+    .sort((a, b) => {
+      if (a.time !== b.time) return a.time - b.time
+      return (positionOrder[a.position] ?? 1) - (positionOrder[b.position] ?? 1)
+    })
 }
 
 // Convert strategy signals to chart markers (green up arrow for BUY, red down arrow for SELL)
@@ -257,10 +264,14 @@ const PricePane = forwardRef(function PricePane(
       })
     }
 
-    // Use signals if available, otherwise fall back to trades
-    const markers = signals && signals.length > 0
-      ? buildSignalMarkers(signals)
-      : buildMarkers(trades || [])
+    const markers = [
+      ...buildMarkers(trades || []),
+      ...(signals && signals.length > 0 ? buildSignalMarkers(signals) : [])
+    ].sort((a, b) => {
+      const positionOrder = { belowBar: 0, inBar: 1, aboveBar: 2 }
+      if (a.time !== b.time) return a.time - b.time
+      return (positionOrder[a.position] ?? 1) - (positionOrder[b.position] ?? 1)
+    })
     candleRef.current.setMarkers(markers)
 
     if (candleData.length > 0) {

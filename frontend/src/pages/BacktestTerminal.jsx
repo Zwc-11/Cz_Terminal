@@ -378,8 +378,12 @@ export default function BacktestTerminal() {
     setSignals([])
     setPositions([])
 
-    const parsed = await refreshStrategyParams()
-    const paramDefaults = paramOverrides || buildParamDefaults(parsed?.params || schema?.params || [])
+      const parsed = await refreshStrategyParams()
+      const baseParams = buildParamDefaults(parsed?.params || schema?.params || [])
+      const paramDefaults = {
+        ...baseParams,
+        ...(paramOverrides || {})
+      }
 
     try {
       logInfo(`Starting replay for ${config.symbol}`)
@@ -389,13 +393,15 @@ export default function BacktestTerminal() {
         (slippageModel === 'top' ? 'top' :
           (slippageModel === 'depth' ? 'depth' : 'top'))
       const response = await postReplayRun({
-        symbol: config.symbol,
-        start: config.start,
-        end: config.end,
-        bar_interval: config.decisionInterval || config.tf,
-        fees_bps: Number(config.feesBps) || 2,
-        market_fill: marketFill,
-        slippage_bps: slippageModel === 'bps' ? Number(config.slippageBps) || 0 : 0,
+          symbol: config.symbol,
+          start: config.start,
+          end: config.end,
+          bar_interval: config.decisionInterval || config.tf,
+          fees_bps: Number(config.feesBps) || 2,
+          max_leverage: Number(config.maxLeverage) || 1,
+          position_mode: config.positionMode || 'net',
+          market_fill: marketFill,
+          slippage_bps: slippageModel === 'bps' ? Number(config.slippageBps) || 0 : 0,
         maker_fee_bps: config.makerFeeBps !== undefined ? Number(config.makerFeeBps) : undefined,
         taker_fee_bps: config.takerFeeBps !== undefined ? Number(config.takerFeeBps) : undefined,
         fill_model: config.fillModel || 'conservative',
@@ -494,7 +500,10 @@ export default function BacktestTerminal() {
     <div className={`backtest-terminal ${focusMode ? 'backtest-terminal--focus' : ''}`}>
       <div className="backtest-nav">
         <Link className="backtest-nav__button" to="/">
-          HOME / Info
+          TERM / Workspace
+        </Link>
+        <Link className="backtest-nav__button" to="/info">
+          Legacy Info
         </Link>
       </div>
 

@@ -13,6 +13,8 @@ from bmxbt.engine.replay.models import Fill, OrderType, ReplayConfig, SnapshotEv
 from bmxbt.engine.replay.perf import PerfTracker
 from bmxbt.engine.replay.portfolio import PortfolioState
 from bmxbt.engine.replay.recorder import ReplayRecorder
+from bmxbt.risk.engine import RealTimeRiskEngine
+from bmxbt.risk.models import RiskLimits, RiskMode
 
 
 @dataclass
@@ -21,6 +23,7 @@ class ReplayResult:
     blotter: List[Dict[str, float]]
     trades: List[Dict[str, float]]
     positions: List[Dict[str, float]]
+    risk_events: List[Dict[str, Any]]
     metrics: Dict[str, float]
     events_processed: int
 
@@ -185,6 +188,45 @@ class MarketReplayEngine:
         self._last_progress_emit = time.perf_counter()
         self._equity_stride = self._compute_equity_stride(stats)
         self._last_equity_ts = None
+        self._risk: Optional[RealTimeRiskEngine] = None
+        if bool(getattr(config, "risk_enabled", False)) or bool(getattr(config, "risk_limits", {})):
+            limits_cfg = dict(getattr(config, "risk_limits", {}) or {})
+            if "max_leverage" not in limits_cfg:
+                limits_cfg["max_leverage"] = float(getattr(config, "max_leverage", 1.0) or 1.0)
+            self._risk = RealTimeRiskEngine(RiskLimits.from_dict(limits_cfg))
+
+    def _reference_price(self, side: int, explicit_price: Optional[float]) -> float:
+        ref_price = explicit_price
+        if not ref_price or ref_price <= 0:
+            ref_price = (
+                (self.market.best_ask if side > 0 else self.market.best_bid)
+                or self.market.last_price
+                or self.market.mid
+                or 0.0
+            )
+        return float(ref_price or 0.0)
+
+    def _emit_risk_event(self, event_type: str, reason: str, **payload: Any) -> None:
+        self.recorder.record_risk_event(
+            {
+                "ts": int(self.market.ts),
+                "type": str(event_type),
+                "reason": str(reason),
+                "mode": self._risk.state.mode.value if self._risk else "disabled",
+                **payload,
+            }
+        )
+
+    def _enforce_risk_mode(self) -> None:
+        if not self._risk or not self._risk.should_cancel_orders():
+            return
+        cancelled = self.execution.cancel_all_orders(self.market.ts)
+        if cancelled > 0:
+            self._emit_risk_event(
+                "cancel_all_orders",
+                self._risk.state.last_mode_reason or "risk_mode",
+                cancelled_orders=int(cancelled),
+            )
 
     def _compute_equity_stride(self, stats: Optional[EventStreamStats]) -> int:
         if not stats:
@@ -198,7 +240,55 @@ class MarketReplayEngine:
         self._cancelled = True
 
     def place_order(self, side: int, qty: float, order_type: OrderType, price: Optional[float]) -> str:
-        order = self.execution.place_order(side, qty, order_type, price, self.market.ts)
+        requested_qty = float(qty)
+        if requested_qty <= 0:
+            return ""
+
+        adjusted_qty = requested_qty
+        ref_price = self._reference_price(side, price)
+        if self._risk:
+            equity = self.portfolio.mark(ref_price if ref_price > 0 else (self.market.last_price or self.market.mid or 0.0))
+            decision = self._risk.evaluate_pre_trade(
+                ts=int(self.market.ts),
+                side=int(side),
+                qty=float(adjusted_qty),
+                order_type=order_type.value,
+                limit_price=float(price) if price is not None else None,
+                reference_price=float(ref_price),
+                position_qty=float(self.portfolio.position.qty),
+                equity=float(equity),
+            )
+            if not decision.allowed:
+                self._emit_risk_event(
+                    "order_rejected",
+                    decision.reason,
+                    side=int(side),
+                    requested_qty=float(requested_qty),
+                )
+                return ""
+            adjusted_qty = float(decision.approved_qty)
+            if decision.clipped:
+                self._emit_risk_event(
+                    "order_clipped",
+                    decision.reason,
+                    side=int(side),
+                    requested_qty=float(requested_qty),
+                    approved_qty=float(adjusted_qty),
+                )
+
+        capped_qty = self._cap_order_qty(side, adjusted_qty, price)
+        if capped_qty <= 0:
+            if self._risk:
+                self._emit_risk_event(
+                    "order_rejected",
+                    "leverage_or_position_cap",
+                    side=int(side),
+                    requested_qty=float(adjusted_qty),
+                )
+            return ""
+        order = self.execution.place_order(side, capped_qty, order_type, price, self.market.ts)
+        if self._risk:
+            self._risk.on_order_accepted(int(self.market.ts))
         return order.order_id
 
     def cancel_order(self, order_id: str) -> bool:
@@ -206,6 +296,38 @@ class MarketReplayEngine:
 
     def replace_order(self, order_id: str, qty: Optional[float], price: Optional[float]) -> Optional[object]:
         return self.execution.replace_order(order_id, qty, price, self.market.ts)
+
+    def _cap_order_qty(self, side: int, qty: float, price: Optional[float]) -> float:
+        max_leverage = getattr(self.config, "max_leverage", None)
+        if not max_leverage or max_leverage <= 0:
+            return qty
+        ref_price = price
+        if not ref_price or ref_price <= 0:
+            ref_price = (
+                (self.market.best_ask if side > 0 else self.market.best_bid)
+                or self.market.last_price
+                or self.market.mid
+                or 0.0
+            )
+        if ref_price <= 0:
+            return qty if self.portfolio.position.qty * side < 0 else 0.0
+        equity = self.portfolio.mark(ref_price)
+        if equity <= 0:
+            return qty if self.portfolio.position.qty * side < 0 else 0.0
+        max_pos_qty = max(equity * max_leverage / ref_price, 0.0)
+        pos_qty = self.portfolio.position.qty
+        if pos_qty * side < 0:
+            closing_qty = min(abs(pos_qty), qty)
+            remaining_qty = qty - closing_qty
+            if remaining_qty <= 0:
+                return closing_qty
+            allowed_open = max_pos_qty
+            remaining_qty = min(remaining_qty, allowed_open)
+            return closing_qty + remaining_qty
+        allowed = max_pos_qty - abs(pos_qty)
+        if allowed <= 0:
+            return 0.0
+        return min(qty, allowed)
 
     def _record_fill(self, fill: Fill) -> Dict[str, float]:
         update = self.portfolio.apply_fill(fill)
@@ -261,6 +383,20 @@ class MarketReplayEngine:
             peak = max(point["equity"] for point in self.recorder.equity_points)
             if peak > 0:
                 drawdown = (equity - peak) / peak
+        if self._risk:
+            prior_mode = self._risk.state.mode
+            self._risk.on_equity(ts=int(ts), equity=float(equity))
+            if self._risk.state.mode != prior_mode:
+                self._emit_risk_event(
+                    "mode_change",
+                    self._risk.state.last_mode_reason or "mode_change",
+                    previous_mode=prior_mode.value,
+                    next_mode=self._risk.state.mode.value,
+                    drawdown_pct=float(self._risk.state.current_drawdown_pct),
+                    realized_vol_bps=float(self._risk.state.realized_vol_bps),
+                    toxicity_score=float(self._risk.state.toxicity_score),
+                )
+            self._enforce_risk_mode()
         self.recorder.record_equity(ts, equity, drawdown)
         self.recorder.record_position(
             ts,
@@ -320,6 +456,27 @@ class MarketReplayEngine:
             bids = [BookLevel(price=p, qty=q) for p, q in event.bids]
             asks = [BookLevel(price=p, qty=q) for p, q in event.asks]
             self.market.update_snapshot(event.ts, bids, asks)
+            if self._risk:
+                spread_bps = 0.0
+                mid = self.market.mid
+                if mid and mid > 0 and self.market.spread is not None:
+                    spread_bps = float(self.market.spread / mid * 10_000.0)
+                prior_mode = self._risk.state.mode
+                self._risk.on_market(
+                    ts=int(event.ts),
+                    price=float(self.market.last_price or mid or 0.0),
+                    spread_bps=float(spread_bps),
+                    imbalance=float(self.market.imbalance or 0.0),
+                    trade_qty=0.0,
+                )
+                if self._risk.state.mode != prior_mode:
+                    self._emit_risk_event(
+                        "mode_change",
+                        self._risk.state.last_mode_reason or "mode_change",
+                        previous_mode=prior_mode.value,
+                        next_mode=self._risk.state.mode.value,
+                    )
+                self._enforce_risk_mode()
             report = self.execution.on_snapshot(event.ts)
             for fill in report.fills:
                 row = self._record_fill(fill)
@@ -330,6 +487,27 @@ class MarketReplayEngine:
                 strategy_time += time.perf_counter() - t0
         elif isinstance(event, TradeEvent):
             self.market.update_trade(event.ts, event.price, event.qty, event.side)
+            if self._risk:
+                spread_bps = 0.0
+                mid = self.market.mid
+                if mid and mid > 0 and self.market.spread is not None:
+                    spread_bps = float(self.market.spread / mid * 10_000.0)
+                prior_mode = self._risk.state.mode
+                self._risk.on_market(
+                    ts=int(event.ts),
+                    price=float(event.price),
+                    spread_bps=float(spread_bps),
+                    imbalance=float(self.market.imbalance or 0.0),
+                    trade_qty=float(event.qty),
+                )
+                if self._risk.state.mode != prior_mode:
+                    self._emit_risk_event(
+                        "mode_change",
+                        self._risk.state.last_mode_reason or "mode_change",
+                        previous_mode=prior_mode.value,
+                        next_mode=self._risk.state.mode.value,
+                    )
+                self._enforce_risk_mode()
             report = self.execution.on_trade(event.price, event.qty, event.side, event.ts)
             for fill in report.fills:
                 row = self._record_fill(fill)
@@ -400,6 +578,17 @@ class MarketReplayEngine:
             peak = max(point["equity"] for point in self.recorder.equity_points)
             if peak > 0:
                 drawdown = (equity - peak) / peak
+        if self._risk:
+            prior_mode = self._risk.state.mode
+            self._risk.on_equity(ts=int(self.market.ts), equity=float(equity))
+            if self._risk.state.mode != prior_mode:
+                self._emit_risk_event(
+                    "mode_change",
+                    self._risk.state.last_mode_reason or "mode_change",
+                    previous_mode=prior_mode.value,
+                    next_mode=self._risk.state.mode.value,
+                )
+            self._enforce_risk_mode()
         self.recorder.record_equity(self.market.ts, equity, drawdown)
         trades = build_trades_from_fills(self.recorder.blotter)
         tf_ms = self._bar_interval_ms or 60_000
@@ -409,6 +598,7 @@ class MarketReplayEngine:
             blotter=self.recorder.blotter,
             trades=trades,
             positions=self.recorder.positions,
+            risk_events=self.recorder.risk_events,
             metrics=metrics,
             events_processed=self._events_processed,
         )
@@ -416,28 +606,65 @@ class MarketReplayEngine:
 
 def build_trades_from_fills(fills: List[Dict[str, float]]) -> List[Dict[str, float]]:
     trades: List[Dict[str, float]] = []
-    open_fill: Optional[Dict[str, float]] = None
+    pos_qty = 0.0
+    avg_price = 0.0
+    entry_ts: Optional[int] = None
+    entry_fee = 0.0
+
+    def _side_to_int(value: object) -> int:
+        if isinstance(value, (int, float)):
+            return 1 if value > 0 else -1
+        text = str(value).upper()
+        if text in {"BUY", "LONG", "1"}:
+            return 1
+        return -1
+
     for fill in fills:
-        if open_fill is None:
-            open_fill = fill
+        qty = float(fill.get("qty", 0.0) or 0.0)
+        if qty <= 0:
             continue
-        entry = open_fill
-        exit_fill = fill
-        side = "long" if entry["side"] == "BUY" else "short"
-        direction = 1 if side == "long" else -1
-        qty = min(entry["qty"], exit_fill["qty"])
-        pnl = (exit_fill["price"] - entry["price"]) * qty * direction
-        pnl -= entry["fee"] + exit_fill["fee"]
+        side = _side_to_int(fill.get("side"))
+        price = float(fill.get("price", 0.0) or 0.0)
+        fee = float(fill.get("fee", 0.0) or 0.0)
+
+        if pos_qty == 0 or pos_qty * side > 0:
+            total_qty = abs(pos_qty) + qty
+            if total_qty > 0:
+                avg_price = (abs(pos_qty) * avg_price + qty * price) / total_qty
+            pos_qty += side * qty
+            if entry_ts is None:
+                entry_ts = int(fill.get("ts", 0) or 0)
+            entry_fee += fee
+            continue
+
+        closing_qty = min(abs(pos_qty), qty)
+        direction = 1 if pos_qty > 0 else -1
+        fee_alloc = entry_fee * (closing_qty / abs(pos_qty)) if abs(pos_qty) > 0 else 0.0
+        exit_fee = fee * (closing_qty / qty) if qty > 0 else 0.0
+        pnl = (price - avg_price) * closing_qty * direction
+        pnl -= fee_alloc + exit_fee
         trades.append(
             {
-                "ts_entry": entry["ts"],
-                "ts_exit": exit_fill["ts"],
-                "side": side,
-                "entry_price": entry["price"],
-                "exit_price": exit_fill["price"],
-                "qty": qty,
+                "ts_entry": entry_ts or int(fill.get("ts", 0) or 0),
+                "ts_exit": int(fill.get("ts", 0) or 0),
+                "side": "long" if direction > 0 else "short",
+                "entry_price": avg_price,
+                "exit_price": price,
+                "qty": closing_qty,
                 "pnl": pnl,
             }
         )
-        open_fill = None
+        entry_fee -= fee_alloc
+        pos_qty += side * closing_qty
+        remaining = qty - closing_qty
+        if abs(pos_qty) < 1e-9:
+            pos_qty = 0.0
+            avg_price = 0.0
+            entry_ts = None
+            entry_fee = 0.0
+        if remaining > 0:
+            pos_qty = side * remaining
+            avg_price = price
+            entry_ts = int(fill.get("ts", 0) or 0)
+            entry_fee = fee - exit_fee
     return trades

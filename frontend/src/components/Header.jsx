@@ -8,7 +8,7 @@ export default function Header({ price, priceChange, connected }) {
             <div>
                 <div className="header-title">⚡ QUANTUM HFT TERMINAL</div>
                 <div className="header-subtitle">
-                    BTC/USDT • Binance • Real-Time
+                    BTC/USDT • Account Workspace • Real-Time
                 </div>
             </div>
             <div>

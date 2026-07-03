@@ -1,0 +1,158 @@
+\begin{thebibliography}{24}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Akiba et~al.(2019)Akiba, Sano, Yanase, Ohta, and Koyama]{optuna}
+Takuya Akiba, Sota Sano, Toshihiko Yanase, Takeru Ohta, and Masanori Koyama.
+\newblock Optuna: A next-generation hyperparameter optimization framework.
+\newblock 2019.
+
+\bibitem[Baranochnikov and Ślepaczuk(2022)]{BaranochnikovSlepaczuk2022}
+Illia Baranochnikov and Robert Ślepaczuk.
+\newblock A comparison of long short-term memory and gated recurrent unit
+  models' architectures with novel walk-forward approach to algorithmic
+  investment strategy.
+\newblock \emph{Working Papers 2022-21, Faculty of Economic Sciences,
+  University of Warsaw}, 2022.
+
+\bibitem[Bouchaud et~al.(2009)Bouchaud, Farmer, and Lillo]{Bouchaud2009}
+Jean-Philippe Bouchaud, J.~Doyne Farmer, and Fabrizio Lillo.
+\newblock How markets slowly digest changes in supply and demand.
+\newblock \emph{Handbook of Financial Markets: Dynamics and Evolution}, pages
+  57--160, 2009.
+
+\bibitem[Briola et~al.(2024)Briola, Bartolucci, and Aste]{Briola2024}
+Antonio Briola, Silvia Bartolucci, and Tomaso Aste.
+\newblock Deep limit order book forecasting.
+\newblock \emph{Expert Systems with Applications}, 238:\penalty0 121789, 2024.
+
+\bibitem[Carlin et~al.(2007)Carlin, Lobo, and Viswanathan]{Carlin2007}
+Bruce~I. Carlin, Miguel~S. Lobo, and S.~Viswanathan.
+\newblock Episodic liquidity crises: Cooperative and predatory trading.
+\newblock \emph{The Journal of Finance}, 62\penalty0 (5):\penalty0 2235--2274,
+  2007.
+
+\bibitem[Chen et~al.(2021)Chen, Xu, Feng, and Chen]{Chen2021}
+W.~Chen, H.~Xu, L.~Feng, and Y.~Chen.
+\newblock Machine learning model for bitcoin exchange rate prediction using
+  economic and technology determinants.
+\newblock \emph{Expert Systems with Applications}, 173:\penalty0 114719, 2021.
+
+\bibitem[Cont et~al.(2011)Cont, Kukanov, and Stoikov]{Cont2011}
+Rama Cont, Andrei Kukanov, and Sasha Stoikov.
+\newblock Statistical properties of order book microstructure.
+\newblock \emph{Quantitative Finance}, 11\penalty0 (4):\penalty0 497--502,
+  2011.
+
+\bibitem[De~Prado(2018)]{DePrado2018}
+Marcos~L. De~Prado.
+\newblock Advances in financial machine learning.
+\newblock \emph{Wiley Finance}, 2018.
+
+\bibitem[Glosten and Milgrom(1985)]{GlostenMilgrom1985}
+Lawrence~R. Glosten and Paul~R. Milgrom.
+\newblock Bid, ask and transaction prices in a specialist market with
+  heterogeneously informed traders.
+\newblock \emph{Journal of Financial Economics}, 14\penalty0 (1):\penalty0
+  71--100, 1985.
+
+\bibitem[Gould et~al.(2013)Gould, Porter, Williams, McDonald, Fenn, and
+  Howison]{Gould2013}
+Martin~D. Gould, Mason~A. Porter, Stacy Williams, Mark McDonald, Daniel~J.
+  Fenn, and Sam~D. Howison.
+\newblock Limit order books.
+\newblock \emph{Quantitative Finance}, 13\penalty0 (11):\penalty0 1709--1742,
+  2013.
+
+\bibitem[Hasbrouck(2007)]{Hasbrouck2007}
+Joel Hasbrouck.
+\newblock \emph{Empirical Market Microstructure: The Institutions, Economics,
+  and Econometrics of Securities Trading}.
+\newblock Oxford University Press, 2007.
+
+\bibitem[Kyle(1985)]{Kyle1985}
+Albert~S. Kyle.
+\newblock Continuous auctions and insider trading.
+\newblock \emph{Econometrica}, 53\penalty0 (6):\penalty0 1315--1335, 1985.
+
+\bibitem[Lundberg and Lee(2017)]{LundbergLee2017}
+Scott~M. Lundberg and Su-In Lee.
+\newblock A unified approach to interpreting model predictions.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2017.
+
+\bibitem[Lundberg et~al.(2020)]{Lundberg2020}
+Scott~M. Lundberg et~al.
+\newblock From local explanations to global understanding with explainable ai
+  for trees.
+\newblock \emph{Nature Machine Intelligence}, 2\penalty0 (1):\penalty0 56--67,
+  2020.
+
+\bibitem[Makarov and Schoar(2020)]{MakarovSchoar2020}
+Igor Makarov and Antoinette Schoar.
+\newblock Trading and arbitrage in cryptocurrency markets.
+\newblock \emph{Journal of Financial Economics}, 135\penalty0 (2):\penalty0
+  293--319, 2020.
+
+\bibitem[Michańków et~al.(2024)Michańków, Sakowski, and Ślepaczuk]{MADL}
+Jakub Michańków, Paweł Sakowski, and Robert Ślepaczuk.
+\newblock Mean absolute directional loss as a new loss function for machine
+  learning problems in algorithmic investment strategies.
+\newblock \emph{Journal of Computational Science, Volume 81, September 2024,
+  102375}, 2024.
+
+\bibitem[Ong and Herremans(2023)]{Ong2023}
+Jason Ong and Dorien Herremans.
+\newblock Constructing time-series momentum portfolios with deep multi-task
+  learning.
+\newblock \emph{Expert Systems with Applications}, 211:\penalty0 118671, 2023.
+
+\bibitem[Prata et~al.(2023)Prata, Masi, Berti, Arrigoni, Coletta, Cannistraci,
+  et~al.]{Prata2023}
+M.~Prata, G.~Masi, L.~Berti, V.~Arrigoni, A.~Coletta, I.~Cannistraci, et~al.
+\newblock Lob-based deep learning models for stock price trend prediction: A
+  benchmark study.
+\newblock \emph{Expert Systems with Applications}, 212:\penalty0 118742, 2023.
+
+\bibitem[Prokhorenkova et~al.(2018)Prokhorenkova, Gusev, Vorobev, Dorogush, and
+  Gulin]{CatBoost2018}
+Liudmila Prokhorenkova, Anna Gusev, Aleksandr Vorobev, Anna~Veronika Dorogush,
+  and Andrey Gulin.
+\newblock Catboost: unbiased boosting with categorical features.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2018.
+
+\bibitem[Shabani et~al.(2023)Shabani, Tran, Kanniainen, and
+  Iosifidis]{Shabani2023}
+M.~Shabani, D.T. Tran, J.~Kanniainen, and A.~Iosifidis.
+\newblock Augmented bilinear network for financial time series prediction.
+\newblock \emph{Expert Systems with Applications}, 215:\penalty0 119337, 2023.
+
+\bibitem[Sirignano and Cont(2019)]{Sirignano2019}
+Justin Sirignano and Rama Cont.
+\newblock Universal features of price formation in financial markets:
+  perspectives from deep learning.
+\newblock \emph{Quantitative Finance}, 19\penalty0 (9):\penalty0 1449--1459,
+  2019.
+
+\bibitem[Stefaniuk and Ślepaczuk(2024)]{StefaniukSlepaczuk2025}
+Filip Stefaniuk and Robert Ślepaczuk.
+\newblock Informer in algorithmic investment strategies on high frequency
+  bitcoin data.
+\newblock \emph{Working Papers 2024-27, Faculty of Economic Sciences,
+  University of Warsaw}, 2024.
+
+\bibitem[Stoikov(2018)]{Stoikov2018}
+Sasha Stoikov.
+\newblock The micro-price: A high-frequency estimator of future prices.
+\newblock \emph{Quantitative Finance}, 18\penalty0 (12):\penalty0 1959--1966,
+  2018.
+
+\bibitem[Zhang et~al.(2019)Zhang, Zohren, and Roberts]{Zhang2019}
+Zihao Zhang, Stefan Zohren, and Stephen Roberts.
+\newblock Deeplob: Deep convolutional neural networks for limit order books.
+\newblock \emph{IEEE Transactions on Signal Processing}, 67\penalty0
+  (11):\penalty0 3001--3012, 2019.
+
+\end{thebibliography}

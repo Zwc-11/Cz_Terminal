@@ -8,7 +8,10 @@ import CommandPalette from './components/CommandPalette'
 import PanelDrawer from './components/PanelDrawer'
 import Toast from './components/Toast'
 import InfoDashboard from './pages/InfoDashboard'
+import JournalWorkspace from './pages/JournalWorkspace'
+import TerminalWorkspace from './pages/TerminalWorkspace'
 import BacktestTerminal from './pages/BacktestTerminal'
+import PolymarketResearch from './pages/PolymarketResearch'
 import useBackendStatus from './hooks/useBackendStatus'
 import useClock from './hooks/useClock'
 import useKeyBindings from './hooks/useKeyBindings'
@@ -39,8 +42,11 @@ function AppShell() {
       <FunctionKeyBar />
       <div className="terminal-container">
         <Routes>
-          <Route path="/" element={<InfoDashboard />} />
+          <Route path="/" element={<TerminalWorkspace />} />
+          <Route path="/journal" element={<JournalWorkspace />} />
+          <Route path="/info" element={<InfoDashboard />} />
           <Route path="/backtest" element={<BacktestTerminal />} />
+          <Route path="/research/polymarket15m" element={<PolymarketResearch />} />
         </Routes>
       </div>
       <StatusBar

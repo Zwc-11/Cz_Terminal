@@ -436,7 +436,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
 
     try {
       const isReplay = mode === 'replay'
-      const payload = isReplay
+          const payload = isReplay
         ? {
           strategy_source: source || '',
           language: language || 'python',
@@ -451,6 +451,8 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
           params: paramsPayload,
           bar_interval: config.barInterval || config.tf || '1m',
           fees_bps: Number(config.feesBps) || 2,
+          max_leverage: Number(config.maxLeverage) || 1,
+          position_mode: config.positionMode || 'net',
           maker_fee_bps: config.makerFeeBps !== undefined ? Number(config.makerFeeBps) : undefined,
           taker_fee_bps: config.takerFeeBps !== undefined ? Number(config.takerFeeBps) : undefined,
           fill_model: config.fillModel || 'conservative',

@@ -1,11 +1,13 @@
 # Cz Terminal
 
-Bloomberg-like quant backtest terminal for systematic strategies, optimization sweeps, and market microstructure analysis. Built to be fast, reproducible, and open-source friendly on Windows and Linux.
+Bloomberg-like trading and research workspace for systematic backtesting, execution-linked journaling, and market microstructure analysis. Built to be fast, reproducible, and open-source friendly on Windows and Linux.
 
 ## Key Features
 - Strategy editor with safe, comment-based parameter detection (`# @param`) for optimization sweeps
 - Heatmap-first optimization with streamed progress, chunking, and bounded concurrency
 - Event-driven market replay engine with L2 snapshot refresh and trade-by-trade playback
+- Trading memory architecture for exchange event capture, trade reconstruction, journaling, and review
+- Realtime risk controls in replay: pre-trade limits, dynamic reduce-only/cancel-only modes, kill switch
 - Deterministic backtests with configurable seed and stable caching across runs
 - Typed frontend API client + versioned backend responses
 - Small, GitHub-friendly sample dataset with guidance for large local datasets
@@ -123,6 +125,10 @@ Details: `docs/optimization.md`.
 
 ## Documentation
 - `docs/architecture.md` - component diagram and data flow
+- `docs/trading_memory_architecture.md` - execution-linked journal and personalized review architecture
+- `docs/PROJECT_STRUCTURE.md` - canonical folder ownership and layout
+- `docs/REALTIME_RISK_ENGINE.md` - pre/in/post-trade risk controls and API wiring
+- `docs/ENGINEERING_STANDARDS.md` - production engineering checklist
 - `docs/backtesting-model.md` - fills, slippage, and fees assumptions
 - `docs/market-replay.md` - event loop, merge rules, time semantics
 - `docs/execution-model.md` - replay fill policies and queue approximation
@@ -134,6 +140,12 @@ Details: `docs/optimization.md`.
 - `docs/strategies.md` - strategy writing guide + templates
 - `docs/benchmarks.md` - performance methodology
 - `docs/contributing.md` - style guide and contribution flow
+
+## Repository Health
+Run a quick structural health check:
+```bash
+python tools/dev/repo_health_check.py
+```
 
 ## Roadmap
 - Add more strategy templates (momentum, mean reversion, volatility breakout)

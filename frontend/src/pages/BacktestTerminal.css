@@ -4,9 +4,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4, 16px);
-  padding: calc(var(--function-bar-height, 36px) + var(--space-4, 16px))
-    var(--space-4, 16px) var(--space-4, 16px);
-  min-height: calc(100vh - var(--function-bar-height, 36px) - var(--status-bar-height, 28px));
+  padding: 0;
+  min-height: calc(100vh - var(--top-bar-height, 36px) - var(--bottom-bar-height, 28px));
   /* Darker, flatter background for professional look */
   background: var(--bg-primary, #080b12);
   position: relative;

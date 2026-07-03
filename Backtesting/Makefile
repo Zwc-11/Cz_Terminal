@@ -1,27 +1,25 @@
-.PHONY: backend-install backend-help backend-test frontend-install frontend-dev reset-data
+.PHONY: paper paper-full paper-quality paper-quality-wf plot-full-graphs fmt-check smoke
 
-backend-install:
-	python -m pip install -e backend/py[dev]
+paper:
+	python runners/run_paper_strategies.py
 
-backend-help:
-	bmxbt --help
+paper-full:
+	python runners/run_paper_strategies_full_dataset.py
 
-backend-test:
-	python -m pytest backend/py/tests
+paper-quality:
+	E:\Cz_Terminal\.venv\Scripts\python.exe runners/run_quality_trade_full_dataset.py
 
-frontend-install:
-	cd ../frontend && npm install
+paper-quality-wf:
+	E:\Cz_Terminal\.venv\Scripts\python.exe runners/run_quality_trade_full_dataset.py --validation-mode walkforward --lookback-days 21 --min-train-days 10
 
-frontend-dev:
-	cd ../frontend && npm run dev
+plot-full-graphs:
+	E:\Cz_Terminal\.venv\Scripts\python.exe analysis/plot_full_dataset_trade_graphs.py --summary results/latest_full_dataset_summary.json --output-dir results/plots
 
-reset-data:
-	bmxbt reset --yes
+fmt-check:
+	python -m py_compile runners/run_paper_strategies.py runners/run_paper_strategies_full_dataset.py runners/run_quality_trade_full_dataset.py
+	python -m py_compile common/replay_runner.py common/replay_signal_strategy.py analysis/plot_full_dataset_trade_graphs.py
 
-###
-###bmxbt reset --yes
-###bmxbt doctor --symbol BTCUSDT --year 2025
-###bmxbt ingest --symbol BTCUSDT --year 2025 --datasets aggTrades,trades,bookDepth
-###bmxbt build-bars --symbol BTCUSDT --year 2025 --base-tf 1s --tfs 1m,5m,15m,1h,4h
-###bmxbt plot-bars --symbol BTCUSDT --start "2025-11-24" --end "2025-12-24" --tfs 1m,5m,15m,1h,4h
-
+smoke:
+	python -m py_compile strategies/explainable_microstructure/build_signals.py
+	python -m py_compile strategies/nn_trading/build_signals.py
+	python -m py_compile strategies/lasso_factor/build_signals.py

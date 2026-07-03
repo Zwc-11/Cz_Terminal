@@ -2,6 +2,15 @@ data_root: "data"
 raw_root: "data/Binance_data"
 lake_root: "data/lake"
 cache_root: "data/cache"
+journal_db_path: "data/state/trading_memory.db"
+deepcoin_rest_base: "https://api.deepcoin.com"
+deepcoin_private_ws_url: "wss://stream.deepcoin.com/v1/private"
+deepcoin_uid: null
+deepcoin_account_label: "primary"
+deepcoin_inst_type: "SWAP"
+deepcoin_default_ccy: "USDT"
+deepcoin_default_inst_id: null
+deepcoin_timeout_s: 8.0
 depth_levels: 20
 timestamp_unit: "auto"
 seed: 42

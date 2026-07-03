@@ -46,3 +46,37 @@ jobs:
       - name: Run frontend tests
         run: npm run test:e2e
         working-directory: frontend
+
+  mltraining:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ML deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r MLtraining/ms_sop21_logit_binance/requirements.txt
+      - name: Compile ML entrypoints
+        run: |
+          python -m py_compile MLtraining/ms_sop21_logit_binance/ms_sop21/main.py
+          python -m py_compile MLtraining/ms_sop21_logit_binance/ms_sop21/strategy/paper_heads.py
+          python -m py_compile MLtraining/ms_sop21_logit_binance/analyze_run.py
+      - name: Run ML tests
+        run: python -m pytest -q
+        working-directory: MLtraining/ms_sop21_logit_binance
+
+  workspace-health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile Backtesting runners
+        run: |
+          python -m py_compile Backtesting/run_paper_strategies.py
+          python -m py_compile Backtesting/run_paper_strategies_full_dataset.py
+      - name: Repo health check
+        run: python tools/dev/repo_health_check.py

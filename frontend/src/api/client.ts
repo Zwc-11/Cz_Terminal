@@ -9,9 +9,32 @@ import {
   optimizeRunSchema,
   optimizationSchema,
   positionsSchema,
+  polymarketOptimizeSchema,
+  polymarketRunSchema,
   replayResultsSchema,
   runIdSchema,
   runStatusSchema,
+  walletDiscoverySchema,
+  walletFeedSchema,
+  walletMetricsSchema,
+  walletProvidersSchema,
+  walletSignalsSchema,
+  walletWatchMutationSchema,
+  walletWatchlistSchema,
+  deepcoinAccountOverviewSchema,
+  dailyJournalResponseSchema,
+  tradingDayDetailSchema,
+  tradingMemoryAnalyticsSchema,
+  tradingMemoryDaysSchema,
+  tradingMemorySnapshotBackfillReportSchema,
+  tradingMemorySyncReportSchema,
+  tradingMemorySummarySchema,
+  tradingMemoryTradeDetailSchema,
+  tradingMemoryTradesSchema,
+  terminalDepthSchema,
+  terminalHistorySchema,
+  terminalOverviewSchema,
+  terminalSymbolsSchema,
   signalsSchema,
   strategyParamsSchema,
   strategyParseSchema,
@@ -20,10 +43,32 @@ import {
 } from './schemas'
 import { emitLog } from '../utils/logging'
 
-let baseUrl = ''
+const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000'
+const BACKEND_URL_STORAGE_KEY = 'bmxbt.backendUrl'
+
+const normalizeBaseUrl = (url) => {
+  if (!url) {
+    return ''
+  }
+  const trimmed = `${url}`.trim()
+  if (!trimmed) {
+    return ''
+  }
+  return trimmed.replace(/\/+$/, '')
+}
+
+const resolveInitialBaseUrl = () => {
+  if (typeof window === 'undefined') {
+    return DEFAULT_API_BASE_URL
+  }
+  const stored = window.localStorage.getItem(BACKEND_URL_STORAGE_KEY)
+  return normalizeBaseUrl(stored) || DEFAULT_API_BASE_URL
+}
+
+let baseUrl = resolveInitialBaseUrl()
 
 export function setApiBaseUrl(url) {
-  baseUrl = url ? url.replace(/\/+$/, '') : ''
+  baseUrl = normalizeBaseUrl(url) || DEFAULT_API_BASE_URL
 }
 
 export function getApiBaseUrl() {
@@ -238,6 +283,26 @@ export async function postStrategyParams(payload, options = {}) {
   })
 }
 
+export async function postPolymarketRun(payload) {
+  const response = await requestApi('/research/polymarket15m/run', polymarketRunSchema, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+  return response.data
+}
+
+export async function postPolymarketOptimize(payload) {
+  const response = await requestApi(
+    '/research/polymarket15m/optimize',
+    polymarketOptimizeSchema,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
 export async function postOptimizeGrid(payload) {
   const response = await requestApi('/api/optimize/grid', optimizationSchema, {
     method: 'POST',
@@ -342,5 +407,281 @@ export async function postStrategyRun(payload, options = {}) {
 
 export async function fetchRunSignals(runId) {
   const response = await requestApi(`/runs/${runId}/signals`, signalsSchema)
+  return response.data
+}
+
+export async function fetchTerminalOverview(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  if (payload.quoteAsset) {
+    params.set('quote_asset', payload.quoteAsset)
+  }
+  if (payload.minQuoteVolume !== undefined) {
+    params.set('min_quote_volume', String(payload.minQuoteVolume))
+  }
+  const response = await requestApi(`/terminal/overview?${params.toString()}`, terminalOverviewSchema)
+  return response.data
+}
+
+export async function fetchTerminalDepth(payload) {
+  const params = new URLSearchParams()
+  params.set('symbol', payload.symbol)
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  if (payload.tradesLimit !== undefined) {
+    params.set('trades_limit', String(payload.tradesLimit))
+  }
+  const response = await requestApi(`/terminal/depth?${params.toString()}`, terminalDepthSchema)
+  return response.data
+}
+
+export async function fetchTerminalHistory(payload) {
+  const params = new URLSearchParams()
+  params.set('symbol', payload.symbol)
+  params.set('interval', payload.interval || '1m')
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  const response = await requestApi(`/terminal/history?${params.toString()}`, terminalHistorySchema)
+  return response.data
+}
+
+export async function fetchTerminalSymbols(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.query) {
+    params.set('query', payload.query)
+  }
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  if (payload.quoteAsset) {
+    params.set('quote_asset', payload.quoteAsset)
+  }
+  const response = await requestApi(`/terminal/symbols?${params.toString()}`, terminalSymbolsSchema)
+  return response.data
+}
+
+export async function fetchDeepcoinAccountOverview(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.instId) {
+    params.set('inst_id', payload.instId)
+  }
+  if (payload.ordersLimit !== undefined) {
+    params.set('orders_limit', String(payload.ordersLimit))
+  }
+  if (payload.fillsLimit !== undefined) {
+    params.set('fills_limit', String(payload.fillsLimit))
+  }
+  const suffix = params.toString()
+  const response = await requestApi(
+    `/exchange/deepcoin/account/overview${suffix ? `?${suffix}` : ''}`,
+    deepcoinAccountOverviewSchema
+  )
+  return response.data
+}
+
+export async function fetchTradingMemorySummary() {
+  const response = await requestApi('/trading-memory/summary', tradingMemorySummarySchema)
+  return response.data
+}
+
+export async function fetchTradingMemoryDays(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  const suffix = params.toString()
+  const response = await requestApi(
+    `/trading-memory/days${suffix ? `?${suffix}` : ''}`,
+    tradingMemoryDaysSchema
+  )
+  return response.data
+}
+
+export async function fetchTradingMemoryDay(sessionDate) {
+  const response = await requestApi(
+    `/trading-memory/days/${encodeURIComponent(sessionDate)}`,
+    tradingDayDetailSchema
+  )
+  return response.data
+}
+
+export async function putTradingMemoryDay(sessionDate, payload) {
+  const response = await requestApi(
+    `/trading-memory/days/${encodeURIComponent(sessionDate)}`,
+    dailyJournalResponseSchema,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
+export async function fetchTradingMemoryTrade(tradeId) {
+  const response = await requestApi(
+    `/trading-memory/trades/${encodeURIComponent(tradeId)}`,
+    tradingMemoryTradeDetailSchema
+  )
+  return response.data
+}
+
+export async function fetchTradingMemoryTrades(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  if (payload.status) {
+    params.set('status', payload.status)
+  }
+  const response = await requestApi(`/trading-memory/trades?${params.toString()}`, tradingMemoryTradesSchema)
+  return response.data
+}
+
+export async function putTradingMemoryJournal(tradeId, payload) {
+  const response = await requestApi(
+    `/trading-memory/trades/${encodeURIComponent(tradeId)}/journal`,
+    tradingMemoryTradeDetailSchema,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
+export async function postTradingMemoryAttachment(tradeId, payload) {
+  const response = await requestApi(
+    `/trading-memory/trades/${encodeURIComponent(tradeId)}/attachments`,
+    tradingMemoryTradeDetailSchema,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
+export async function postTradingMemoryAutoReview(tradeId) {
+  const response = await requestApi(
+    `/trading-memory/trades/${encodeURIComponent(tradeId)}/review/auto`,
+    tradingMemoryTradeDetailSchema,
+    { method: 'POST' }
+  )
+  return response.data
+}
+
+export async function postTradingMemorySnapshot(tradeId, payload = {}) {
+  const response = await requestApi(
+    `/trading-memory/trades/${encodeURIComponent(tradeId)}/snapshot`,
+    tradingMemoryTradeDetailSchema,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
+export async function fetchTradingMemoryAnalytics() {
+  const response = await requestApi('/trading-memory/analytics', tradingMemoryAnalyticsSchema)
+  return response.data
+}
+
+export async function postTradingMemoryDeepcoinSync(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  if (payload.instId) {
+    params.set('inst_id', payload.instId)
+  }
+  const suffix = params.toString()
+  const response = await requestApi(
+    `/trading-memory/sync/deepcoin${suffix ? `?${suffix}` : ''}`,
+    tradingMemorySyncReportSchema,
+    { method: 'POST' }
+  )
+  return response.data
+}
+
+export async function postTradingMemorySnapshotBackfill(payload = {}) {
+  const response = await requestApi(
+    '/trading-memory/snapshots/backfill',
+    tradingMemorySnapshotBackfillReportSchema,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }
+  )
+  return response.data
+}
+
+export async function fetchWalletProviders() {
+  const response = await requestApi('/wallet-tracker/providers', walletProvidersSchema)
+  return response.data
+}
+
+export async function fetchWalletWatchlist() {
+  const response = await requestApi('/wallet-tracker/watchlist', walletWatchlistSchema)
+  return response.data
+}
+
+export async function postWalletWatchlist(payload) {
+  const response = await requestApi('/wallet-tracker/watchlist', walletWatchMutationSchema, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+  return response.data
+}
+
+export async function deleteWalletWatchlist(walletId) {
+  const response = await requestApi(`/wallet-tracker/watchlist/${encodeURIComponent(walletId)}`, walletWatchMutationSchema, {
+    method: 'DELETE'
+  })
+  return response.data
+}
+
+export async function postWalletDiscovery(payload) {
+  const response = await requestApi('/wallet-tracker/discovery', walletDiscoverySchema, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+  return response.data
+}
+
+export async function fetchWalletMetrics(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.hours !== undefined) {
+    params.set('hours', String(payload.hours))
+  }
+  const response = await requestApi(`/wallet-tracker/metrics?${params.toString()}`, walletMetricsSchema)
+  return response.data
+}
+
+export async function fetchWalletFeed(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.hours !== undefined) {
+    params.set('hours', String(payload.hours))
+  }
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  const response = await requestApi(`/wallet-tracker/feed?${params.toString()}`, walletFeedSchema)
+  return response.data
+}
+
+export async function fetchWalletSignals(payload = {}) {
+  const params = new URLSearchParams()
+  if (payload.hours !== undefined) {
+    params.set('hours', String(payload.hours))
+  }
+  if (payload.limit !== undefined) {
+    params.set('limit', String(payload.limit))
+  }
+  const response = await requestApi(`/wallet-tracker/signals?${params.toString()}`, walletSignalsSchema)
   return response.data
 }

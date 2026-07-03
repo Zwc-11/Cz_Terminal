@@ -1,3 +1,11 @@
-# Desktop Terminal (Planned)
+# Terminal App (Planned)
 
-Placeholder for a future desktop wrapper (Electron/Tauri). Not active in current builds.
+This folder is reserved for the future execution-facing terminal shell.
+
+Planned responsibilities:
+- live position and fill monitor
+- trading-memory journal workflows
+- playbook/rules review surfaces
+- optional desktop wrapper packaging
+
+Current production UI remains in `frontend/`, while the hot-path live core is being structured under `engine_cpp/`.

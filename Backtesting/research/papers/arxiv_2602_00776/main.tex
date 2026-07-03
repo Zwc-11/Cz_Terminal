@@ -1,0 +1,74 @@
+\documentclass[12pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\usepackage[numbers]{natbib}
+\usepackage{float}
+\usepackage{xcolor}
+
+\title{Explainable Patterns in Cryptocurrency Microstructure}
+\author{
+  Bartosz Bieganowski\thanks{bbieganowsk@student.uw.edu.pl, https://orcid.org/0009-0003-8671-8266} \\
+  \small
+  University of Warsaw, Faculty of Economic Sciences \\
+  \small
+  Department of Quantitative Finance and Machine Learning\\
+  \small
+  Quantiative Finance Research Group
+  \and
+  Robert Ślepaczuk, PhD, DSc (Habil.), prof. UW\thanks{rslepaczuk@wne.uw.edu.pl, https://orcid.org/0000-0001-5227-2014} \\
+  \small
+  University of Warsaw, Faculty of Economic Sciences \\
+  \small
+  Department of Quantitative Finance and Machine Learning\\
+  \small
+  Quantiative Finance Research Group
+}
+\date{\today}
+
+% Graphics from repository charts
+\graphicspath{{charts/BTC/}{charts/ENJ/}{charts/ETC/}{charts/LTC/}{charts/ROSE/}{figures/}}
+
+% Macros
+\newcommand{\rts}{r_{t\to t+3\,s}}
+\newcommand{\midp}{\mathrm{mid}}
+\newcommand{\ask}{\mathrm{ask0}}
+\newcommand{\bid}{\mathrm{bid0}}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+\input{sections/00_abstract}
+\end{abstract}
+
+\section{Introduction}
+\input{sections/01_introduction}
+\section{Literature Review}
+\input{sections/02_literature}
+\section{Data}
+\input{sections/03_data}
+\section{Methodology}
+\input{sections/04_methodology}
+\section{Models}
+\input{sections/05_models}
+\section{SHAP Explanations}
+\input{sections/06_shap_explanations}
+\section{Backtesting Strategies}
+\input{sections/07_backtest}
+\section{Performance During October 10th Flash Crash}
+\input{sections/09_robustness}
+\section{Conclusion}
+\input{sections/11_conclusion}
+\newpage
+\section*{Appendix A: Supplementary Charts}
+\input{sections/A1_appendix}
+\newpage
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

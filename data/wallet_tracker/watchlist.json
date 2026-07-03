@@ -1,0 +1,15 @@
+{
+  "watchlist": [
+    {
+      "id": "hyperliquid:0x31ca8395cf837de08b24da3f660e77761dfb974b",
+      "name": "Sample HL Wallet",
+      "address": "0x31ca8395cf837de08b24da3f660e77761dfb974b",
+      "provider": "hyperliquid",
+      "chain": "hyperliquid",
+      "tags": [
+        "sample"
+      ],
+      "added_at_utc": "2026-02-09T05:04:17.690862+00:00"
+    }
+  ]
+}

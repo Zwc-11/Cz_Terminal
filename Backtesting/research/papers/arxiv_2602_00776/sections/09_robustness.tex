@@ -1,0 +1,72 @@
+\label{sec:robustness}
+
+October 2025 was anticipated by many market participants to be another "Uptober," a month characterized by seasonal bullish price action in the cryptocurrency markets. Instead, it became the setting for one of the most severe market dislocations in recent history. On October 10, a surprise announcement of significant tariffs on Chinese imports by the U.S. administration triggered a catastrophic flash crash. The event led to the largest single-day wipeout in crypto history, with over \$19 billion in leveraged positions liquidated within 24 hours. Bitcoin (BTC) plummeted 18\% from its all-time high, and the broader altcoin market suffered catastrophic losses as liquidity evaporated and sentiment shifted to "Extreme Fear." \thanks{https://www.fticonsulting.com/insights/articles/crypto-crash-october-2025-leverage-met-liquidity}
+
+This "black swan" event, a full-scale deleveraging that reset market dynamics, provides a perfect, albeit brutal, natural experiment for our trading model. A crucial test for any trading strategy is its performance during such periods of extreme market stress. While profitability in calm, well-behaved markets is desirable, a strategy's true robustness is revealed by its behavior during unexpected events. The October 10 flash crash serves as an acid test, exposing vulnerabilities and validating the core predictive power of our model. In this section, we analyze the performance of our taker strategy during this event to assess its resilience and explore its broader implications for market stability.
+
+\subsection{Baseline Performance in Quiescent Markets}
+
+Under normal market conditions, our taker strategy performs as a high-frequency algorithm, designed to capture small, fleeting price discrepancies. Figure \ref{fig:taker_ordinary} illustrates this typical behavior. The model's predictions remain stationary, oscillating within a tight band around zero, triggering frequent, short-lived trades that typically last for only one to two seconds. The corresponding PnL curve exhibits a steady, gradual increase, reflecting the accumulation of small profits from a large number of trades.
+
+This baseline performance demonstrates the model's effectiveness in identifying subtle, mean-reverting patterns in the order book imbalance. However, it is crucial to acknowledge the limitations of a backtesting environment. Real-world execution is subject to latency, network jitter, and queue position dynamics, which are notoriously difficult to simulate accurately. The profits observed in this idealized setting may not be fully realizable in a live trading environment where microsecond advantages are paramount.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{../charts/BTC/takertrades_oridinary.png}
+    \caption{Taker strategy performance during a period of normal market activity. The top panel shows prices and trades, the middle panel displays model predictions and thresholds, and the bottom panel shows the cumulative PnL.}
+    \label{fig:taker_ordinary}
+\end{figure}
+
+\subsection{Performance during the October 10, 2025 Flash Crash}
+
+The flash crash on October 10, 2025, provided a natural experiment to test our model under extreme conditions. As depicted in Figure \ref{fig:taker_fc1}, the event was characterized by a sudden and dramatic price collapse in Bitcoin. Our model, which primarily relies on order book imbalance, successfully detected the build-up of selling pressure and initiated a short position. This timely action resulted in a significant profit, validating the paper's core thesis that order book imbalance is a potent predictor of near-term price movements, especially during periods of market instability.
+
+Notably, the model's behavior deviated significantly from its baseline. The holding period for the short position was an outlier, lasting approximately 20 seconds---an order of magnitude longer than its typical trades. Furthermore, the model's prediction values reached extreme levels, far outside their normal stationary range, indicating that the magnitude of the order book imbalance was unprecedented. The model correctly identified the direction of the move but was, in a sense, overwhelmed by the conclusiveness of the signal.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{../charts/BTC/takertrades_fc1.png}
+    \caption{Taker strategy performance during the October 10, 2025 flash crash. The model correctly enters a short position, capturing a significant profit from the price decline.}
+    \label{fig:taker_fc1}
+\end{figure}
+
+While profitable, this event highlights a darker, reflexive nature of such algorithmic strategies. If a significant portion of market participants were to deploy similar imbalance-based models, it could create a dangerous feedback loop. An initial price dip would create an imbalance, triggering algorithmic selling, which in turn would exacerbate the imbalance, leading to more selling. This self-reinforcing cascade can transform a minor fluctuation into a full-blown flash crash. This mechanism is reminiscent of the models of predatory trading, such as that of Carlin, Sousa Lobo, and Viswanathan \citep{Carlin2007}, who demonstrate how strategic traders can exploit information in a manner that leads to episodic liquidity crises and contagion. In the context of our model, the "predators" are not necessarily fundamentally informed but are reacting to the mechanical signatures of other algorithms, creating a fragile market ecology.
+
+Figure \ref{fig:taker_fc2} provides a more granular view of the crash dynamics. At approximately 23:27, a large bid order was placed shallowly in the book, causing a momentary, sharp upward prediction from our model, which it immediately acted upon. This illustrates the model's high sensitivity to large, immediate changes in the order book. It also underscores the potential for market manipulation; a single, large, non-bona fide order could theoretically trigger a cascade of algorithmic trades.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{../charts/BTC/takertrades_fc2.png}
+    \caption{A detailed view of the flash crash, showing the model's reaction to a large, shallow bid order amidst the downturn.}
+    \label{fig:taker_fc2}
+\end{figure}
+
+\subsection{Implications for Market Stability and Policy}
+
+The success of our taker strategy during the flash crash, while a testament to its predictive power, raises important questions about the social value of such automated trading and its impact on market organization. A market dominated by high-frequency strategies predicated on the same signals (like order book imbalance) is inherently fragile. It fosters a technological "arms race" where speed is the only determinant of profitability, and the first few participants to react capture all the gains, while the ensuing cascade degrades market quality for everyone else.
+
+From a policy perspective, these findings suggest that regulators should consider the systemic risks posed by the homogenization of algorithmic strategies. Potential interventions could include dynamic "circuit breakers" triggered by extreme order imbalance, modifications to the market's tick size, or even imposing a minimum resting time for orders to discourage fleeting, predatory liquidity. Ultimately, while our model demonstrates that it is possible to build a profitable trading strategy based on market microstructure signals, its widespread adoption could inadvertently undermine the very stability and liquidity it seeks to exploit, leading to a market that is less resilient and more susceptible to systemic shocks.
+
+\subsection{Market-Making Under Extreme Conditions: A Cautionary Tale}
+
+In stark contrast to the taker strategy's success, the market-making strategy suffered catastrophic losses during the flash crash, as illustrated in Figure \ref{fig:maker_fc}. The strategy, which operates by posting passive bid and ask quotes around the mid-price, is designed to profit from the bid-ask spread in normal market conditions. However, during the unidirectional price collapse on October 10, it fell victim to severe adverse selection.
+
+As the market plummeted, the strategy was repeatedly filled on its bid-side quotes, forcing it to accumulate a growing, and increasingly unprofitable, long position. Because the price was falling so rapidly, there was no corresponding fill on the ask side to offset the risk. The PnL curve shows a steep decline, culminating in a crash around 23:20, wiping out thousands of dollars in simulated equity. The model's predictions, as seen in the middle panel, were orders of magnitude larger than normal, yet the maker strategy's simple, constant-spread logic was unable to adapt to this extreme signal.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{../charts/BTC/maker_trades_fc.png}
+    \caption{Market-maker strategy performance during the October 10, 2025 flash crash. The strategy repeatedly gets filled on the bid side, accumulating a losing long position and suffering significant losses.}
+    \label{fig:maker_fc}
+\end{figure}
+
+This failure is a textbook illustration of classic market microstructure theories, such as the models of Glosten and Milgrom (1985) and Kyle (1985). These models posit that the bid-ask spread is not just a source of profit for liquidity providers, but a crucial form of compensation for the risk of trading against informed participants---a phenomenon known as adverse selection. During periods of high volatility and strong directional conviction, like a flash crash, the probability of trading against informed flow increases dramatically. A market maker who fails to widen their spread in response is essentially offering a subsidy to informed traders, leading to near-certain losses. Our maker strategy's failure stems directly from its inability to dynamically adjust its spread to account for this surge in adverse selection risk.
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=\textwidth]{../charts/BTC/maker_trades_fc2.png}
+    \caption{A detailed view of the market-maker's activity, showing the persistent fills on the bid side against a backdrop of extreme model predictions.}
+    \label{fig:maker_fc2}
+\end{figure}
+
+The juxtaposition of the two strategies is telling. The taker strategy profited because it acted as an informed agent, using the order book imbalance to correctly predict the market's direction and take liquidity. The maker strategy lost money precisely because it was providing liquidity to this informed, directional flow. This reveals a fundamental tension in market microstructure: during periods of turmoil, liquidity-taking (if directionally correct) is profitable, while naive liquidity-providing is perilous. The taker strategy won by exploiting the very information that made the maker strategy insolvent. This underscores that a successful market-making algorithm must not only predict short-term price movements but also dynamically manage its spreads to survive periods of high information asymmetry.

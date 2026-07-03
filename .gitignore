@@ -3,6 +3,10 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv*/
+**/.venv/
+venv/
+**/venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -19,6 +23,7 @@ __pycache__/
 # Logs
 logs
 *.log
+tmp/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -58,3 +63,25 @@ Thumbs.db
 
 # Legacy/accidental copies
 CZ66btc/
+
+# Project-generated research/backtest artifacts
+Backtesting/results/**
+!Backtesting/results/.gitignore
+Backtesting/**/artifacts/**
+!Backtesting/**/artifacts/.gitignore
+Backtesting/**/__pycache__/
+Backtesting/.venv/
+Backtesting/catboost_info/
+catboost_info/
+
+# Local shell/tool caches
+Microsoft/
+
+# Native build outputs
+engine_cpp/build/
+
+# ML training generated artifacts
+MLtraining/**/runs/**
+!MLtraining/**/runs/.gitignore
+MLtraining/**/.pytest_cache/
+MLtraining/**/__pycache__/

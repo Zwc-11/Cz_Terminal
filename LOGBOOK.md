@@ -4,6 +4,118 @@ This file records issues, root causes, and fixes. Add new entries at the top.
 
 ---
 
+## 2026-01-04 - Entry markers missing + entry prices hidden in blotter
+
+Issue
+- Chart only showed exit markers; entry markers were missing.
+- Blotter did not clearly show entry prices for rows without a `price` field.
+
+Root cause
+- Entry markers were rendered below bars; on some zoom/scale states they were clipped, while exits were above-bar and visible.
+- Blotter UI only rendered `price`, ignoring `entry_price`/`exit_price` fields from trade summaries.
+
+Fix
+- Render entry markers `inBar` and always merge trade markers with optional signal markers.
+- Normalize blotter rows to populate `entry_price`/`exit_price` and display Entry/Exit columns in both virtualized and non-virtual tables.
+
+Files
+- `frontend/src/components/backtest/BacktestCharts.jsx`
+- `frontend/src/components/backtest/BacktestOutputs.jsx`
+- `frontend/src/components/backtest/VirtualizedBlotterTable.jsx`
+
+Verification
+- Pending: run a replay and confirm Entry markers appear and blotter shows Entry/Exit prices.
+
+---
+
+## 2026-01-02 - Oversized end-of-run fill + inflated PnL in blotter
+
+Issue
+- Blotter showed a massive final BUY fill (hundreds of BTC) with huge PnL, skewing metrics.
+
+Root cause
+- Max leverage and position mode were collected in the UI but not enforced in replay/bar engines, allowing runaway position scaling.
+- The bar-based SecondPulse template always exited with a SELL, even when the entry was a SELL (short), which repeatedly increased short exposure.
+- Trade reconstruction paired fills naively, producing incorrect trade-level metrics when scaling/reversing.
+
+Fix
+- Added `max_leverage`/`position_mode` to replay requests and enforced leverage caps in replay and bar-mode order application.
+- Corrected SecondPulse (bar, minute hold) to track entry side and exit with the opposite order.
+- Rebuilt trade reconstruction to handle scaling, partial closes, and reversals correctly.
+
+Files
+- `backend/py/src/bmxbt/api.py`
+- `backend/py/src/bmxbt/engine/replay/models.py`
+- `backend/py/src/bmxbt/engine/replay/engine.py`
+- `frontend/src/pages/BacktestTerminal.jsx`
+- `frontend/src/components/backtest/SweepPanel.jsx`
+- `frontend/src/components/backtest/StrategyEditor.jsx`
+
+Verification
+- Pending: rerun the same date range and confirm final fill qty is capped by `max_leverage`, and trade metrics remain stable.
+
+---
+
+## 2026-01-03 - Sweep selection runs produced empty blotter/metrics
+
+Issue
+- Clicking a sweep combination sometimes produced a run with no results (empty blotter/metrics).
+
+Root cause
+- `executeRun` replaced all params with the sweep row params; missing params (like `allow_short`) caused runtime `NameError` inside the strategy and the bar worker crashed without reporting.
+- Bar replay loop had no exception guard, so failures were silent and left progress stuck at 0%.
+
+Fix
+- Merge sweep params onto defaults so missing params are supplied.
+- Wrap bar replay loop in a try/except and mark the run as `error` with a progress update.
+
+Files
+- `frontend/src/pages/BacktestTerminal.jsx`
+- `backend/py/src/bmxbt/api.py`
+
+Verification
+- Pending: click a sweep row with a missing param and confirm the run completes or surfaces a clear error.
+
+---
+
+## 2026-01-03 - Bar replay NameError on `_cap_order_qty`
+
+Issue
+- Bar replay failed with `name '_cap_order_qty' is not defined`.
+
+Root cause
+- Helper was defined only in some nested scopes; the bar replay path resolved the name before definition in the running server.
+
+Fix
+- Hoisted `_cap_order_qty_for_bar` to module scope and used it in both bar replay and bar sweep.
+
+Files
+- `backend/py/src/bmxbt/api.py`
+
+Verification
+- Pending: restart backend and rerun a bar replay; expect no NameError and results written.
+
+---
+
+## 2026-01-03 - UI crash due to unsorted markers
+
+Issue
+- Chart crashed with `Assertion failed: data must be asc ordered by time` when setting markers.
+
+Root cause
+- Trade-derived markers were not sorted; when trades arrived out of order the marker list violated the chart ordering constraint.
+
+Fix
+- Sort trade markers by time (stable tie-breaker) before calling `setMarkers`.
+
+Files
+- `frontend/src/components/backtest/BacktestCharts.jsx`
+
+Verification
+- Pending: rerun a backtest with trade markers and confirm no chart assertion.
+
+---
+
 ## 2026-01-02 - Event bin lock + V1 Mom+MR params wired
 
 Issue
@@ -45,6 +157,61 @@ Files
 
 Verification
 - Pending: click a sweep row on an on_bar strategy and confirm blotter/metrics populate quickly.
+
+---
+
+## 2026-01-02 - Bar-mode replay left positions open (no trades)
+
+Issue
+- Some bar-mode runs showed a single BUY fill, empty trades, and 0 win/loss stats.
+
+Root cause
+- Bar replay did not auto-flatten open positions at the end of the run, leaving unmatched fills.
+
+Fix
+- Auto-close any open position at the final bar price in bar replay and bar sweeps.
+- This produces a complete entry/exit pair so trades + PnL metrics are populated.
+
+Files
+- `backend/py/src/bmxbt/api.py`
+
+Verification
+- Pending: rerun a bar-mode selection and confirm trades/metrics are populated.
+
+---
+
+## 2026-01-02 - Outputs cards not using full height
+
+Issue
+- Metrics/Logs panels left large unused space inside their cards.
+
+Root cause
+- `max-height` caps prevented panels from expanding to the full card height.
+
+Fix
+- Switched to flex growth with `min-height: 0` so content fills the card and scrolls as needed.
+
+Files
+- `frontend/src/components/backtest/BacktestOutputs.css`
+
+Verification
+- Pending: confirm Metrics/Logs expand to full card height.
+
+---
+
+## 2026-01-02 - Metrics percent display confusion
+
+Issue
+- Metrics panel showed fractional values (e.g., `0.15`) without context, which looked like a data error.
+
+Fix
+- Display percent-based metrics (`total_return`, `max_drawdown`, `win_rate`, `cagr`, `exposure_time`) as percentages in the UI.
+
+Files
+- `frontend/src/components/backtest/BacktestOutputs.jsx`
+
+Verification
+- Pending: confirm metrics render with `%` suffix.
 
 ---
 

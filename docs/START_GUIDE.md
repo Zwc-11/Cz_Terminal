@@ -3,6 +3,19 @@
 ## Run Backend + Frontend (Windows)
 Open two PowerShell terminals.
 
+One-command launcher:
+```powershell
+cd E:\Cz_Terminal
+powershell -ExecutionPolicy Bypass -File .\tools\dev\windows\START_DEEPCOIN_TERMINAL.ps1 -KillStale
+```
+
+Or double-click:
+```text
+tools\dev\windows\START_DEEPCOIN_TERMINAL.bat
+```
+
+Manual flow:
+
 Backend:
 ```powershell
 cd E:\Cz_Terminal
@@ -23,6 +36,21 @@ npm run dev -- --host 127.0.0.1 --port 5173
 Then open http://127.0.0.1:5173
 
 If port 8000 is in use, run the backend on 8001 instead and update the frontend setting `Backend URL` to match.
+
+## Connect Your Deepcoin Account
+Deepcoin credentials stay on the backend. Add them to your shell or `.env` before starting `uvicorn`:
+
+```powershell
+$env:DEEPCOIN_API_KEY = "..."
+$env:DEEPCOIN_SECRET_KEY = "..."
+$env:DEEPCOIN_PASSPHRASE = "..."
+$env:DEEPCOIN_UID = "9338843" # optional but useful for account labeling
+$env:DEEPCOIN_ACCOUNT_LABEL = "primary"
+$env:DEEPCOIN_INST_TYPE = "SWAP"
+$env:DEEPCOIN_DEFAULT_CCY = "USDT"
+```
+
+The workspace account panel reads from `/exchange/deepcoin/account/overview`, so the browser never stores your exchange secret.
 
 ## Sample Data (Optional)
 Generate a tiny sample dataset and point `DATA_ROOT` to it:
@@ -68,6 +96,11 @@ python -m pip install -e backend/py[dev]
 Configure paths in `shared/config/config.yaml`, then run:
 ```bash
 bmxbt doctor --symbol BTCUSDT --year 2025
+```
+
+Bootstrap Binance UM data into `data/Binance_data`, then ingest and build bars:
+```bash
+bmxbt sync-binance-um --symbol BTCUSDT --bootstrap-start-date 2025-11-01
 ```
 
 Tests:

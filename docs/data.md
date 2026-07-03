@@ -54,6 +54,11 @@ python -m tools.ingest --dataset trades --symbol BTCUSDT --year 2025
 python -m tools.ingest --dataset bookDepth --symbol BTCUSDT --year 2025
 ```
 
+To download and update Binance UM ZIPs before ingest:
+```
+bmxbt sync-binance-um --symbol BTCUSDT --bootstrap-start-date 2025-11-01
+```
+
 The replay engine can read raw ZIPs directly as a fallback,
 but parquet is faster and recommended for large runs.
 

@@ -103,3 +103,7 @@ class ReplayConfig:
     bar_interval_ms: Optional[int] = None
     max_equity_points: int = 2000
     progress_interval_ms: int = 200
+    max_leverage: float = 1.0
+    position_mode: str = "net"
+    risk_enabled: bool = False
+    risk_limits: Dict[str, Any] = field(default_factory=dict)

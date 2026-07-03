@@ -5,6 +5,12 @@ export default function useWebSocket(url) {
     const [connected, setConnected] = useState(false)
 
     useEffect(() => {
+        if (!url) {
+            setConnected(false)
+            setData(null)
+            return undefined
+        }
+
         let ws = null
         let reconnectTimeout = null
 

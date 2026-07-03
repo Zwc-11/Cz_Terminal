@@ -1,0 +1,301 @@
+{
+   "sources" : [
+      {
+         "usage" : "toplevel",
+         "filename" : "main.tex"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/BTC_taker_flashcrash.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_10s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_10s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_10s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_10s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_1s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_1s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_1s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_1s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_30s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_30s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_30s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_30s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_3s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_3s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_3s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/heatmap_y_3s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/maker_equity_curve.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/maker_metrics.csv"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/maker_trades_fc.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/maker_trades_fc2.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/takertrades_fc1.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/takertrades_fc2.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/BTC/takertrades_oridinary.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_10s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_10s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_10s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_10s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_1s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_1s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_1s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_1s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_30s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_30s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_30s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_30s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_3s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_3s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_3s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/heatmap_y_3s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ENJ/summary.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ROSE/summary.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_10s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_10s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_10s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_10s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_1s.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_1s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_1s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_1s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_1s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_30s.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_30s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_30s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_30s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_30s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_3s.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_3s_imbalance_L10_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_3s_imbalance_L1_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_3s_imbalance_L3_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/WIF/heatmap_y_3s_imbalance_L5_vs_volatility.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/fill1.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/fill2.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/fill3.png"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/joined_metrics.csv"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/maker_metrics.csv"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/taker_metrics.csv"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "charts/ttest_table.csv"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.bbl"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "main.out"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "references.bib"
+      },
+      {
+         "usage" : "ignore",
+         "filename" : "sections/10_discussion.tex"
+      }
+   ],
+   "spec_version" : 1,
+   "texlive_version" : "2025",
+   "process" : {
+      "compiler" : "pdflatex"
+   }
+}
