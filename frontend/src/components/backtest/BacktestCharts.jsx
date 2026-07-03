@@ -289,7 +289,7 @@ const PricePane = forwardRef(function PricePane(
 
 // ============ VOLUME CHART PANE ============
 
-const VolumePane = forwardRef(function VolumePane({ bars, crosshairTime, timeRange }, ref) {
+const VolumePane = forwardRef(function VolumePane({ bars, timeRange }, ref) {
   const containerRef = useRef(null)
   const chartRef = useRef(null)
   const volumeRef = useRef(null)
@@ -344,7 +344,7 @@ const VolumePane = forwardRef(function VolumePane({ bars, crosshairTime, timeRan
     if (!isReady || !chartRef.current || !timeRange) return
     try {
       chartRef.current.timeScale().setVisibleLogicalRange(timeRange)
-    } catch (e) {
+    } catch {
       // Ignore range errors during initial sync
     }
   }, [isReady, timeRange])
@@ -475,7 +475,7 @@ const EquityPane = forwardRef(function EquityPane({ equity }, ref) {
 // ============ MAIN COMPONENT ============
 
 const BacktestCharts = forwardRef(function BacktestCharts(
-  { marketBars, equityRows, trades, signals, positions, metrics, meta, focusMode = false, symbol = 'BTCUSDT', tf = '5m' },
+  { marketBars, equityRows, trades, signals, meta, focusMode = false, symbol = 'BTCUSDT', tf = '5m' },
   ref
 ) {
   const priceRef = useRef(null)
@@ -506,9 +506,11 @@ const BacktestCharts = forwardRef(function BacktestCharts(
   // Use refs for signals and trades to avoid stale closure in chart click handler
   const signalsRef = useRef(signals)
   const tradesRef = useRef(trades)
-  signalsRef.current = signals
-  tradesRef.current = trades
 
+  useEffect(() => {
+    signalsRef.current = signals
+    tradesRef.current = trades
+  }, [signals, trades])
 
   const hasRun = equityRows && equityRows.length > 0
 

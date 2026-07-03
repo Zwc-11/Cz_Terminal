@@ -278,7 +278,6 @@ def generate_trade_snapshot(
     side_label = "SHORT" if trade.side == "short" else "LONG"
     side_fill = "#fb7185" if trade.side == "short" else "#14b8a6"
     result_pct = _format_trade_pct(entry_price, exit_price, trade.side)
-    result_color = "#86efac" if (trade.realized_pnl or 0.0) >= 0 else "#fda4af"
 
     def stat_chip(x: float, y: float, label: str, value: str, *, accent: str | None = None) -> str:
         chip_fill = "rgba(13,20,31,0.92)" if accent is None else accent

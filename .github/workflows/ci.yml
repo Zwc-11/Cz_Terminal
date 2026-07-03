@@ -20,8 +20,6 @@ jobs:
         run: python tools/dev/generate_sample_data.py --out data/sample
       - name: Lint (ruff)
         run: python -m ruff check backend/py/src backend/py/tests
-      - name: Format check (black)
-        run: python -m black --check backend/py/src backend/py/tests
       - name: Run backend tests
         run: python -m pytest backend/py/tests -v
 

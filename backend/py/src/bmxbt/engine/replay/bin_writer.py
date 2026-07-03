@@ -4,7 +4,7 @@ import struct
 import os
 import time
 from pathlib import Path
-from typing import Callable, Dict, Iterator, Optional
+from typing import Callable, Dict, Optional
 
 from bmxbt.engine.replay import iter_snapshot_events, iter_trade_events
 from bmxbt.engine.replay.event_stream import merge_event_stream

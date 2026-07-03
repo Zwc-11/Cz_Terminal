@@ -15,7 +15,7 @@ from bmxbt.config import Settings
 from bmxbt.features.bars import _bars_from_trades
 from bmxbt.io.scan import scan_lake_ts
 from bmxbt.logging_utils import get_logger
-from bmxbt.utils import parse_datetime_range, parse_tf_to_ms, to_ms
+from bmxbt.utils import parse_datetime_range, to_ms
 
 
 logger = get_logger(__name__)

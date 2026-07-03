@@ -85,11 +85,35 @@ test('backtest terminal loads and runs a sample strategy', async ({ page }) => {
     })
   })
 
-  await page.route('**/runs/strategy', async (route) => {
+  await page.route('**/replay/run', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(apiEnvelope(runPayload))
+      body: JSON.stringify(apiEnvelope({ run_id: runPayload.run_id }))
+    })
+  })
+
+  await page.route('**/replay/stream*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: `event: complete\ndata: ${JSON.stringify({ version: 'v1', type: 'complete', run_id: runPayload.run_id })}\n\n`
+    })
+  })
+
+  await page.route('**/replay/results*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(
+        apiEnvelope({
+          metrics: runPayload.metrics,
+          equity: runPayload.equity,
+          blotter,
+          trades: runPayload.trades,
+          positions
+        })
+      )
     })
   })
 

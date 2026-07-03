@@ -60,7 +60,7 @@ test('sweep panel follows strategy schema and renders heatmap', async ({ page })
     })
   })
 
-  await page.route('**/api/optimize/grid/stream', async (route) => {
+  await page.route('**/sweep/run', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/x-ndjson',

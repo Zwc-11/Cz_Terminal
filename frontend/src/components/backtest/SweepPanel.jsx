@@ -594,7 +594,6 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
   }, [gridData, viewMode, quality])
 
   const showSurface = viewMode === 'surface' && surfaceData?.kind === 'surface' && canRender3d
-  const showHeatmap = gridData && (!showSurface || viewMode === 'heatmap')
 
   const tableColumns = useMemo(() => [
     ...schemaParams.slice(0, 3).map((p) => ({ key: p.name, label: p.name, width: 70 })),

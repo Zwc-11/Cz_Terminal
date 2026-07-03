@@ -494,8 +494,6 @@ export default function BacktestTerminal() {
     return () => window.removeEventListener('keydown', handleKey)
   }, [])
 
-  const hasRun = Boolean(runId)
-
   return (
     <div className={`backtest-terminal ${focusMode ? 'backtest-terminal--focus' : ''}`}>
       <div className="backtest-nav">

@@ -31,7 +31,6 @@ from ..contracts import (
 from ..replay_sweep import replay_sweep_impl
 from ..replay_workers import bar_replay_worker, cpp_worker, replay_worker
 from ..runtime import (
-    API_VERSION,
     REPLAY_RUNS,
     atomic_write_json,
     load_result_from_dir,

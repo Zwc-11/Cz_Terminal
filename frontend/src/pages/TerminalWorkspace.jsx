@@ -23,10 +23,6 @@ const fmtPct = (v) =>
   Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '-'
 const fmtCompact = (v) =>
   Number.isFinite(v) ? Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 }).format(v) : '-'
-const fmtFunding = (v) =>
-  Number.isFinite(v)
-    ? `${v > 0 ? '+' : ''}${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 4 })}%`
-    : '-'
 const fmtMoney = (v) =>
   Number.isFinite(v) ? `$${v.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '-'
 const fmtSignedMoney = (v) =>

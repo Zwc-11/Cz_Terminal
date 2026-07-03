@@ -18,6 +18,8 @@ venv/
 **/dist/
 **/.vite/
 **/dist-ssr/
+**/test-results/
+**/playwright-report/
 *.local
 
 # Logs

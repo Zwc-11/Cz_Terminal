@@ -4,7 +4,7 @@ from dataclasses import replace
 from bmxbt.engine.replay.engine import MarketReplayEngine, load_python_strategy
 from bmxbt.engine.replay.execution import ExecutionEngine
 from bmxbt.engine.replay.market_state import BookLevel, MarketState
-from bmxbt.engine.replay.models import FillModel, MarketFillModel, OrderType, ReplayConfig, SnapshotEvent, TradeEvent
+from bmxbt.engine.replay.models import FillModel, MarketFillModel, OrderType, ReplayConfig, TradeEvent
 from bmxbt.engine.replay.portfolio import PortfolioState
 
 

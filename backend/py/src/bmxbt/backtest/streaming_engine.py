@@ -14,14 +14,11 @@ Key Features:
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Protocol
 import heapq
 
-import polars as pl
 
 from bmxbt.config import load_settings
 from bmxbt.io.scan import scan_lake_ts
@@ -666,8 +663,6 @@ class StreamingEngine:
         """Compute backtest results and metrics"""
         if not self.equity_history:
             return {"error": "No equity history"}
-        
-        equity_df = pl.DataFrame(self.equity_history)
         
         # Calculate metrics
         final_equity = self.equity_history[-1]["equity"]

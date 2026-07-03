@@ -52,10 +52,10 @@ def test_cme_closed_flag_edges() -> None:
         int(sunday_open.astimezone(timezone.utc).timestamp() * 1000),
     ]
     flags = pm._compute_time_flags(np.array(stamps, dtype=np.int64))
-    assert flags["cme_closed"][0] is False
-    assert flags["cme_closed"][1] is True
-    assert flags["cme_closed"][2] is True
-    assert flags["cme_closed"][3] is False
+    assert bool(flags["cme_closed"][0]) is False
+    assert bool(flags["cme_closed"][1]) is True
+    assert bool(flags["cme_closed"][2]) is True
+    assert bool(flags["cme_closed"][3]) is False
 
 
 def test_run_backtest_synthetic(monkeypatch) -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import inspect
 import time
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from bmxbt.engine.replay.event_stream import EventStreamStats, merge_event_stream
 from bmxbt.engine.replay.execution import ExecutionEngine
@@ -14,7 +14,7 @@ from bmxbt.engine.replay.perf import PerfTracker
 from bmxbt.engine.replay.portfolio import PortfolioState
 from bmxbt.engine.replay.recorder import ReplayRecorder
 from bmxbt.risk.engine import RealTimeRiskEngine
-from bmxbt.risk.models import RiskLimits, RiskMode
+from bmxbt.risk.models import RiskLimits
 
 
 @dataclass

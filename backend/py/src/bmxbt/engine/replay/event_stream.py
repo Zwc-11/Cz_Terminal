@@ -13,7 +13,7 @@ from bmxbt.engine.replay.models import SnapshotEvent, TradeEvent
 from bmxbt.io.coverage import coverage_summary
 from bmxbt.io.discover import discover_raw_files, lake_partition_path
 from bmxbt.io.ingest import _normalize_book_depth, _normalize_trades, _read_zip_csv
-from bmxbt.utils import date_range, parse_datetime_range, to_ms
+from bmxbt.utils import date_range, parse_datetime_range
 
 
 @dataclass(frozen=True)
