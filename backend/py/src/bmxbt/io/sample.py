@@ -107,3 +107,22 @@ def sample_funding_rate(day: date) -> pl.DataFrame:
     ts = [base + i * eight_h_ms for i in range(3)]
     rate = [round(rng.uniform(-0.0002, 0.0002), 8) for _ in range(3)]
     return pl.DataFrame({"ts": ts, "rate": rate}).sort("ts")
+
+
+
+def sample_open_interest(day: date, rows: int = 24) -> pl.DataFrame:
+    """Hourly open-interest series (notional + USD value) for the day."""
+    base = _day_start_ms(day)
+    rng = random.Random(int(base) + 33)
+    step_ms = max(1, 86_400_000 // max(rows, 1))
+    ts: List[int] = []
+    oi: List[float] = []
+    oi_value: List[float] = []
+    for i in range(rows):
+        contracts = round(rng.uniform(10_000.0, 50_000.0), 2)
+        ts.append(base + i * step_ms)
+        oi.append(contracts)
+        oi_value.append(round(contracts * (30_000.0 + rng.uniform(-200.0, 200.0)), 2))
+    return pl.DataFrame(
+        {"ts": ts, "open_interest": oi, "open_interest_value": oi_value}
+    ).sort("ts")

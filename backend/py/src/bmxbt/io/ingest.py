@@ -16,9 +16,15 @@ from bmxbt.io.sample import (
     sample_book_depth,
     sample_funding_rate,
     sample_index_price_klines,
+    sample_open_interest,
     sample_trades,
 )
-from bmxbt.io.validate import validate_book_depth, validate_funding_rate, validate_trades
+from bmxbt.io.validate import (
+    validate_book_depth,
+    validate_funding_rate,
+    validate_open_interest,
+    validate_trades,
+)
 from bmxbt.logging_utils import get_logger
 from bmxbt.utils import date_range, detect_ts_unit, hash_file
 
@@ -33,6 +39,10 @@ _SIDE_COLS = ["isBuyerMaker", "is_buyer_maker"]
 
 _FUNDING_TS_COLS = ["calc_time", "fundingTime", "funding_time", "timestamp", "time", "T", "ts"]
 _FUNDING_RATE_COLS = ["last_funding_rate", "fundingRate", "funding_rate", "rate"]
+
+_OI_TS_COLS = ["create_time", "createTime", "timestamp", "time", "T", "ts"]
+_OI_COLS = ["sum_open_interest", "sumOpenInterest", "open_interest", "openInterest", "oi"]
+_OI_VALUE_COLS = ["sum_open_interest_value", "sumOpenInterestValue", "open_interest_value"]
 
 _KLINE_TS_COLS = ["open_time", "openTime", "t", "open_time_ms"]
 _OPEN_COLS = ["open", "o"]
@@ -195,6 +205,22 @@ def _normalize_funding_rate(df: pl.DataFrame, timestamp_unit: str) -> pl.DataFra
     ).sort("ts")
 
 
+def _normalize_open_interest(df: pl.DataFrame, timestamp_unit: str) -> pl.DataFrame:
+    columns = df.columns
+    ts_col = _find_col(columns, _OI_TS_COLS)
+    oi_col = _find_col(columns, _OI_COLS)
+    value_col = _find_optional_col(columns, _OI_VALUE_COLS)
+    exprs = [
+        _normalize_ts_column(df, ts_col, timestamp_unit).alias("ts"),
+        pl.col(oi_col).cast(pl.Float64).alias("open_interest"),
+    ]
+    if value_col:
+        exprs.append(pl.col(value_col).cast(pl.Float64).alias("open_interest_value"))
+    else:
+        exprs.append(pl.lit(None, dtype=pl.Float64).alias("open_interest_value"))
+    return df.select(exprs).sort("ts")
+
+
 def _parse_index_interval(zip_path: Path) -> str | None:
     match = _INDEX_INTERVAL_RE.match(zip_path.name)
     if not match:
@@ -262,6 +288,9 @@ def ingest_zip(
     elif dataset == "fundingRate":
         norm = _normalize_funding_rate(df, settings.timestamp_unit)
         validation = validate_funding_rate(norm)
+    elif dataset == "openInterest":
+        norm = _normalize_open_interest(df, settings.timestamp_unit)
+        validation = validate_open_interest(norm)
     elif dataset in {"indexPriceKlines", "klines"}:
         interval = _parse_index_interval(zip_path)
         norm = _normalize_index_price_klines(df, settings.timestamp_unit, interval)
@@ -355,6 +384,8 @@ def _ingest_sample(
             df = sample_book_depth(day, settings.depth_levels)
         elif dataset == "fundingRate":
             df = sample_funding_rate(day)
+        elif dataset == "openInterest":
+            df = sample_open_interest(day)
         elif dataset == "indexPriceKlines":
             df = sample_index_price_klines(day)
         else:

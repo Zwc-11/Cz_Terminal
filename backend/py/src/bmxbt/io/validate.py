@@ -107,3 +107,26 @@ def validate_funding_rate(df: pl.DataFrame) -> ValidationResult:
         "monotonic": _ts_monotonic(clean),
     }
     return ValidationResult(clean=clean, quarantine=df.head(0), report=report)
+
+
+def validate_open_interest(df: pl.DataFrame) -> ValidationResult:
+    """Quarantine rows with missing or negative open interest, dedup per ts, sort."""
+    input_rows = df.height
+    valid = pl.col("open_interest").fill_null(-1.0) >= 0
+    clean = df.filter(valid)
+    quarantine = df.filter(~valid)
+    invalid_removed = quarantine.height
+
+    before = clean.height
+    clean = clean.unique(subset=["ts"], keep="first", maintain_order=True).sort("ts")
+    duplicates_removed = before - clean.height
+
+    report: Dict[str, object] = {
+        "dataset": "openInterest",
+        "input_rows": input_rows,
+        "output_rows": clean.height,
+        "invalid_removed": invalid_removed,
+        "duplicates_removed": duplicates_removed,
+        "monotonic": _ts_monotonic(clean),
+    }
+    return ValidationResult(clean=clean, quarantine=quarantine, report=report)
