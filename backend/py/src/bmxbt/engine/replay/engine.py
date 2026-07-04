@@ -409,6 +409,55 @@ class MarketReplayEngine:
         if emit:
             emit({"type": "equity", "data": {"ts": ts, "equity": equity, "drawdown": drawdown}})
 
+    def _maybe_liquidate(self, ts: int) -> None:
+        rate = getattr(self.config, "maintenance_margin_rate", 0.0)
+        if not rate or rate <= 0:
+            return
+        qty = self.portfolio.position.qty
+        if qty == 0:
+            return
+        mark = self.market.last_price or self.market.mid or 0.0
+        if mark <= 0:
+            return
+        equity = self.portfolio.mark(mark)
+        maintenance = rate * abs(qty) * mark
+        if equity >= maintenance:
+            return
+        # Maintenance-margin breach: force-close the whole position at the mark,
+        # worsened by the liquidation penalty (a taker exit through the pipeline).
+        penalty = max(getattr(self.config, "liquidation_penalty_bps", 0.0), 0.0) / 10_000.0
+        close_side = -1 if qty > 0 else 1
+        fill_px = mark * (1 - penalty) if close_side < 0 else mark * (1 + penalty)
+        fee_bps = (
+            self.config.taker_fee_bps
+            if self.config.taker_fee_bps is not None
+            else self.config.fees_bps
+        )
+        fee = fill_px * abs(qty) * fee_bps / 10_000.0
+        fill = Fill(
+            order_id="LIQUIDATION",
+            ts=ts,
+            side=close_side,
+            qty=abs(qty),
+            price=fill_px,
+            fee=fee,
+            liquidity="taker",
+        )
+        self._record_fill(fill)
+        self.execution.cancel_all_orders(ts)
+        self.recorder.record_risk_event(
+            {
+                "ts": int(ts),
+                "type": "liquidation",
+                "reason": "maintenance_margin",
+                "mark": float(mark),
+                "equity": float(equity),
+                "maintenance": float(maintenance),
+                "closed_qty": float(abs(qty)),
+                "penalty_bps": float(getattr(self.config, "liquidation_penalty_bps", 0.0)),
+            }
+        )
+
     def _update_bar(self, trade: TradeEvent) -> Optional[Dict[str, Any]]:
         if not self._bar_interval_ms:
             return None
@@ -545,6 +594,7 @@ class MarketReplayEngine:
                 }
             )
         self._events_processed += 1
+        self._maybe_liquidate(self.market.ts)
         self._maybe_record_equity(self.market.ts, emit=emit_payload if emit else None)
         now = time.perf_counter()
         if emit and (now - self._last_progress_emit) >= self._progress_interval_s:
