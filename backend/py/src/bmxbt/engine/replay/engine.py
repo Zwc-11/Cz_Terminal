@@ -409,6 +409,20 @@ class MarketReplayEngine:
         if emit:
             emit({"type": "equity", "data": {"ts": ts, "equity": equity, "drawdown": drawdown}})
 
+    def _fill_model_level(self) -> str:
+        """Execution-realism level recorded per run (AUDIT.md Phase 5 / Phase 15).
+
+        The event replay is at least print-cross realism; a depth-walk market fill
+        with a participation cap and no infinite-liquidity fallback is L2. L0 (bar
+        next-open) is the vectorized bar path and L3 (queue simulation) is not yet
+        implemented.
+        """
+        return {
+            "depth": "L2_depth_walk",
+            "top": "L1_top_of_book",
+            "mid": "L1_mid",
+        }.get(self.config.market_fill.value, "L1")
+
     def _maybe_liquidate(self, ts: int) -> None:
         rate = getattr(self.config, "maintenance_margin_rate", 0.0)
         if not rate or rate <= 0:
@@ -659,6 +673,7 @@ class MarketReplayEngine:
         metrics["liquidations"] = sum(
             1 for event in self.recorder.risk_events if event.get("type") == "liquidation"
         )
+        metrics["fill_model_level"] = self._fill_model_level()
         return ReplayResult(
             equity=self.recorder.equity_points,
             blotter=self.recorder.blotter,

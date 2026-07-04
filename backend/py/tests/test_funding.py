@@ -115,6 +115,8 @@ def test_engine_funding_accrual_exact() -> None:
     assert engine.portfolio.funding_paid == pytest.approx(0.3)
     # ...and surfaced in the reported metrics.
     assert result.metrics["funding_paid"] == pytest.approx(0.3)
+    # default market_fill is depth-walk => L2 realism, recorded per run.
+    assert result.metrics["fill_model_level"] == "L2_depth_walk"
 
 
 def test_engine_funding_changes_equity_by_exact_amount() -> None:
