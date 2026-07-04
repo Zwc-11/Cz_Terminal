@@ -655,6 +655,10 @@ class MarketReplayEngine:
         trades = build_trades_from_fills(self.recorder.blotter)
         tf_ms = self._bar_interval_ms or 60_000
         metrics = compute_replay_metrics(self.recorder.equity_points, trades, self.recorder.positions, tf_ms)
+        metrics["funding_paid"] = float(self.portfolio.funding_paid)
+        metrics["liquidations"] = sum(
+            1 for event in self.recorder.risk_events if event.get("type") == "liquidation"
+        )
         return ReplayResult(
             equity=self.recorder.equity_points,
             blotter=self.recorder.blotter,

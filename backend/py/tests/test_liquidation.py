@@ -44,6 +44,7 @@ def test_liquidation_forces_close_on_margin_breach() -> None:
     liqs = [e for e in result.risk_events if e.get("type") == "liquidation"]
     assert len(liqs) == 1
     assert liqs[0]["closed_qty"] == pytest.approx(10000.0)
+    assert result.metrics["liquidations"] == 1
 
 
 def test_no_liquidation_when_disabled() -> None:

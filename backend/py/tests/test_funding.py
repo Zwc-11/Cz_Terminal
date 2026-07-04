@@ -97,8 +97,8 @@ def _run(funding):
     engine = MarketReplayEngine(
         config, trades, snapshots, strategy=load_python_strategy(_BUY_ONCE), funding=funding
     )
-    engine.run()
-    return engine
+    result = engine.run()
+    return engine, result
 
 
 def test_engine_funding_accrual_exact() -> None:
@@ -109,15 +109,17 @@ def test_engine_funding_accrual_exact() -> None:
             FundingEvent(ts=300, rate=0.001),
         ]
     )
-    engine = _run(fund)
+    engine, result = _run(fund)
     assert engine.portfolio.position.qty == pytest.approx(1.0)
     # 3 events x (1.0 qty * 100 mark * 0.001 rate) = 0.3 paid out.
     assert engine.portfolio.funding_paid == pytest.approx(0.3)
+    # ...and surfaced in the reported metrics.
+    assert result.metrics["funding_paid"] == pytest.approx(0.3)
 
 
 def test_engine_funding_changes_equity_by_exact_amount() -> None:
-    engine_no = _run(iter([]))
-    engine_yes = _run(
+    engine_no, _ = _run(iter([]))
+    engine_yes, _ = _run(
         iter(
             [
                 FundingEvent(ts=100, rate=0.001),
