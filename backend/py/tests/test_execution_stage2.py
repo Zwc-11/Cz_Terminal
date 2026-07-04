@@ -93,3 +93,18 @@ def test_participation_cap_paces_conservative_fill() -> None:
     report = ex.on_trade(trade_price=100.0, trade_qty=5.0, trade_side=-1, ts=2)
     assert report.fills[0].qty == pytest.approx(2.5)  # 0.5 * 5, not the full 4.0
     assert order.status == OrderStatus.PARTIAL
+
+
+# --------------------------------------------------------------------------- #
+# Causality invariant: a fill must not precede the order's arrival
+# --------------------------------------------------------------------------- #
+
+def test_fill_before_arrival_raises_causality_error() -> None:
+    config = ReplayConfig(symbol="X", start_ts=0, end_ts=1000, fill_model=FillModel.OPTIMISTIC)
+    ex, order = _open_buy_limit(config, 1.0, _market())
+    order.arrival_ts = 100  # pretend the order only arrives at ts=100
+    with pytest.raises(ValueError, match="causality"):
+        ex._apply_limit_fill(order, 1.0, ts=50)  # fill before arrival is a lookahead
+    # A fill at/after arrival is allowed.
+    fills = ex._apply_limit_fill(order, 1.0, ts=100)
+    assert fills and fills[0].qty == pytest.approx(1.0)

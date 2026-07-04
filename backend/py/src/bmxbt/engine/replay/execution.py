@@ -161,6 +161,16 @@ class ExecutionEngine:
             return min(qty, cap * trade_qty)
         return qty
 
+    def _assert_causal(self, order: Order, ts: int) -> None:
+        """A fill must never precede the order's arrival (= decision + latency),
+        which is the no-lookahead contract (AUDIT.md Phase 4 #2 / Phase 5). Fail
+        loud so any regression in activation/fill routing is caught immediately."""
+        if ts < order.arrival_ts:
+            raise ValueError(
+                f"causality violation: fill ts {ts} precedes order {order.order_id} "
+                f"arrival {order.arrival_ts} (decision {order.placed_ts})"
+            )
+
     def _book_arrays(self) -> Tuple[List[float], List[float], List[float], List[float]]:
         bid_px = [level.price for level in self.market.book.bids]
         bid_qty = [level.qty for level in self.market.book.bids]
@@ -179,6 +189,7 @@ class ExecutionEngine:
     ) -> List[Fill]:
         if filled_qty <= 0:
             return []
+        self._assert_causal(order, ts)
         order.filled_qty += filled_qty
         order.avg_fill_price = fill_px
         order.last_update_ts = ts
@@ -331,6 +342,7 @@ class ExecutionEngine:
     def _apply_limit_fill(self, order: Order, qty: float, ts: int) -> List[Fill]:
         if qty <= 0:
             return []
+        self._assert_causal(order, ts)
         order.filled_qty += qty
         order.last_update_ts = ts
         if order.filled_qty >= order.qty:
