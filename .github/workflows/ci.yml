@@ -23,6 +23,32 @@ jobs:
       - name: Run backend tests
         run: python -m pytest backend/py/tests -v
 
+  determinism:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e backend/py[dev]
+      - name: Determinism gate (golden run x2, sha256-compared)
+        run: python tools/dev/ci_golden_run.py
+
+  backtesting-leakage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        run: python -m pip install --upgrade pip numpy pandas pytest
+      - name: Label leakage canary
+        run: python -m pytest Backtesting/quality_full_dataset/tests/test_walkforward_leakage.py -q
+
   frontend:
     runs-on: ubuntu-latest
     steps:
