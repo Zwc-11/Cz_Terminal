@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 import io
+import json
 import re
 import zipfile
 
@@ -12,6 +13,7 @@ from bmxbt.config import Settings
 from bmxbt.io.coverage import write_coverage
 from bmxbt.io.discover import discover_raw_files, lake_partition_path
 from bmxbt.io.sample import sample_book_depth, sample_index_price_klines, sample_trades
+from bmxbt.io.validate import validate_book_depth, validate_trades
 from bmxbt.logging_utils import get_logger
 from bmxbt.utils import date_range, detect_ts_unit, hash_file
 
@@ -230,18 +232,38 @@ def ingest_zip(
         )
         return
     df = _read_zip_csv(zip_path)
+    validation = None
     if dataset in {"trades", "aggTrades"}:
         norm = _normalize_trades(df, settings.timestamp_unit)
+        validation = validate_trades(norm)
     elif dataset == "bookDepth":
         norm = _normalize_book_depth(df, settings.depth_levels, settings.timestamp_unit)
+        validation = validate_book_depth(norm)
     elif dataset in {"indexPriceKlines", "klines"}:
         interval = _parse_index_interval(zip_path)
         norm = _normalize_index_price_klines(df, settings.timestamp_unit, interval)
     else:
         raise ValueError(f"Unsupported dataset: {dataset}")
+    if validation is not None:
+        norm = validation.clean
     out_dir.mkdir(parents=True, exist_ok=True)
     part_path = out_dir / "part-0000.parquet"
     norm.write_parquet(part_path)
+    if validation is not None:
+        (out_dir / "validation.json").write_text(
+            json.dumps(validation.report), encoding="utf-8"
+        )
+        if validation.quarantine.height > 0:
+            validation.quarantine.write_parquet(out_dir / "quarantine.parquet")
+        if validation.quarantine.height > 0 or not validation.report["monotonic"]:
+            logger.warning(
+                "ingest_validation dataset=%s symbol=%s date=%s invalid=%s duplicates=%s",
+                dataset,
+                symbol,
+                day.isoformat(),
+                validation.report["invalid_removed"],
+                validation.report["duplicates_removed"],
+            )
     rows = norm.height
     min_ts = int(norm.get_column("ts").min())
     max_ts = int(norm.get_column("ts").max())
