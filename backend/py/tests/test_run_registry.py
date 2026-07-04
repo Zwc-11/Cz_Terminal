@@ -191,6 +191,27 @@ def test_rerun_same_config_same_id_identical_metrics(monkeypatch, tmp_path: Path
     assert bytes_1 == bytes_2
 
 
+def test_run_detail_endpoint(monkeypatch, tmp_path: Path) -> None:
+    _configure(monkeypatch, tmp_path)
+    client = TestClient(app)
+    run_id = client.post("/runs", json=_RUN_BODY).json()["data"]["run_id"]
+    RUNS.clear()  # force the detail endpoint to read provenance from the registry
+    detail = client.get(f"/runs/{run_id}").json()["data"]
+    assert detail["run_id"] == run_id
+    assert detail["config"]["kind"] == "backtest"
+    assert "params" in detail["config"]
+    assert "data" in detail["config"]
+    assert detail["metrics"]
+    # /runs/status must not be shadowed by /runs/{run_id}
+    assert client.get("/runs/status").status_code == 200
+
+
+def test_run_detail_missing_returns_404(monkeypatch, tmp_path: Path) -> None:
+    _configure(monkeypatch, tmp_path)
+    client = TestClient(app)
+    assert client.get("/runs/does-not-exist").status_code == 404
+
+
 def test_strategy_run_survives_restart(monkeypatch, tmp_path: Path) -> None:
     _configure(monkeypatch, tmp_path)
     client = TestClient(app)

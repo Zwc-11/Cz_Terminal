@@ -31,6 +31,7 @@ from ..contracts import (
     PositionRow,
     PositionsData,
     RunListData,
+    RunDetailData,
     RunRequest,
     RunResponse,
     RunStatusData,
@@ -199,6 +200,22 @@ def run_status() -> ApiResponse[RunStatusData]:
     last_id = next(reversed(RUNS), None) if RUNS else None
     payload = RunStatusData(active=False, id=last_id, progress=0, events_per_sec=0)
     return ApiResponse(data=payload)
+
+
+@router.get("/runs/{run_id}", response_model=ApiResponse[RunDetailData])
+def run_detail(run_id: str) -> ApiResponse[RunDetailData]:
+    # Provenance comes from the persisted artifact (config.yaml); every run is
+    # written to the registry, so this is the authoritative source.
+    record = get_registry().load(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return ApiResponse(
+        data=RunDetailData(
+            run_id=run_id,
+            config=record.get("config", {}),
+            metrics=record.get("metrics", {}),
+        )
+    )
 
 
 @router.websocket("/ws/runs/{run_id}")

@@ -70,6 +70,12 @@ class RunListData(BaseModel):
     runs: List[RunSummary] = Field(default_factory=list)
 
 
+class RunDetailData(BaseModel):
+    run_id: str
+    config: Dict[str, Any] = Field(default_factory=dict)
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+
+
 class SweepResponse(BaseModel):
     runs: List[Dict[str, object]]
     best_by_sharpe: Optional[str]
