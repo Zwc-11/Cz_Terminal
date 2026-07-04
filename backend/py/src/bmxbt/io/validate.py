@@ -32,9 +32,9 @@ def _ts_monotonic(df: pl.DataFrame) -> bool:
     return bool(diffs.min() >= 0)
 
 
-def validate_trades(df: pl.DataFrame) -> ValidationResult:
-    """Quarantine rows with non-positive price/qty or an invalid side, then drop
-    duplicate prints and return a ts-sorted clean frame."""
+def _validate_priced_rows(df: pl.DataFrame, label: str) -> ValidationResult:
+    """Shared validation for ts/side/price/qty event rows (trades, liquidations):
+    quarantine non-positive price/qty or invalid side, dedup, and ts-sort."""
     input_rows = df.height
     valid = (pl.col("price") > 0) & (pl.col("qty") > 0) & pl.col("side").is_in([-1, 1])
     clean = df.filter(valid)
@@ -46,7 +46,7 @@ def validate_trades(df: pl.DataFrame) -> ValidationResult:
     duplicates_removed = before - clean.height
 
     report: Dict[str, object] = {
-        "dataset": "trades",
+        "dataset": label,
         "input_rows": input_rows,
         "output_rows": clean.height,
         "invalid_removed": invalid_removed,
@@ -54,6 +54,17 @@ def validate_trades(df: pl.DataFrame) -> ValidationResult:
         "monotonic": _ts_monotonic(clean),
     }
     return ValidationResult(clean=clean, quarantine=quarantine, report=report)
+
+
+def validate_trades(df: pl.DataFrame) -> ValidationResult:
+    """Quarantine rows with non-positive price/qty or an invalid side, then drop
+    duplicate prints and return a ts-sorted clean frame."""
+    return _validate_priced_rows(df, "trades")
+
+
+def validate_liquidation(df: pl.DataFrame) -> ValidationResult:
+    """Validate exchange liquidation prints (same shape as trades)."""
+    return _validate_priced_rows(df, "liquidationSnapshot")
 
 
 def validate_book_depth(df: pl.DataFrame) -> ValidationResult:

@@ -126,3 +126,23 @@ def sample_open_interest(day: date, rows: int = 24) -> pl.DataFrame:
     return pl.DataFrame(
         {"ts": ts, "open_interest": oi, "open_interest_value": oi_value}
     ).sort("ts")
+
+
+
+def sample_liquidation_snapshot(day: date, rows: int = 12) -> pl.DataFrame:
+    """A handful of liquidation prints across the day (ts, side, price, qty)."""
+    base = _day_start_ms(day)
+    rng = random.Random(int(base) + 41)
+    step_ms = max(1, 86_400_000 // max(rows, 1))
+    ts: List[int] = []
+    side: List[int] = []
+    price: List[float] = []
+    qty: List[float] = []
+    mid = 30_000.0 + rng.random() * 200.0
+    for i in range(rows):
+        mid += rng.uniform(-5.0, 5.0)
+        ts.append(base + i * step_ms)
+        side.append(1 if rng.random() > 0.5 else -1)
+        price.append(round(mid, 2))
+        qty.append(round(rng.uniform(0.05, 5.0), 4))
+    return pl.DataFrame({"ts": ts, "side": side, "price": price, "qty": qty}).sort("ts")

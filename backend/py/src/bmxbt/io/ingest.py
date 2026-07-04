@@ -16,12 +16,14 @@ from bmxbt.io.sample import (
     sample_book_depth,
     sample_funding_rate,
     sample_index_price_klines,
+    sample_liquidation_snapshot,
     sample_open_interest,
     sample_trades,
 )
 from bmxbt.io.validate import (
     validate_book_depth,
     validate_funding_rate,
+    validate_liquidation,
     validate_open_interest,
     validate_trades,
 )
@@ -43,6 +45,10 @@ _FUNDING_RATE_COLS = ["last_funding_rate", "fundingRate", "funding_rate", "rate"
 _OI_TS_COLS = ["create_time", "createTime", "timestamp", "time", "T", "ts"]
 _OI_COLS = ["sum_open_interest", "sumOpenInterest", "open_interest", "openInterest", "oi"]
 _OI_VALUE_COLS = ["sum_open_interest_value", "sumOpenInterestValue", "open_interest_value"]
+
+_LIQ_TS_COLS = ["time", "timestamp", "T", "ts"]
+_LIQ_PRICE_COLS = ["average_price", "avgPrice", "ap", "price", "p"]
+_LIQ_QTY_COLS = ["accumulated_fill_quantity", "original_quantity", "quantity", "qty", "q", "z"]
 
 _KLINE_TS_COLS = ["open_time", "openTime", "t", "open_time_ms"]
 _OPEN_COLS = ["open", "o"]
@@ -221,6 +227,28 @@ def _normalize_open_interest(df: pl.DataFrame, timestamp_unit: str) -> pl.DataFr
     return df.select(exprs).sort("ts")
 
 
+def _normalize_liquidation(df: pl.DataFrame, timestamp_unit: str) -> pl.DataFrame:
+    columns = df.columns
+    ts_col = _find_col(columns, _LIQ_TS_COLS)
+    price_col = _find_col(columns, _LIQ_PRICE_COLS)
+    qty_col = _find_col(columns, _LIQ_QTY_COLS)
+    if "side" not in columns:
+        raise ValueError("Missing side column for liquidationSnapshot")
+    side_expr = (
+        pl.when(pl.col("side").cast(pl.Utf8).str.to_uppercase().is_in(["BUY", "B"]))
+        .then(1)
+        .otherwise(-1)
+    )
+    return df.select(
+        [
+            _normalize_ts_column(df, ts_col, timestamp_unit).alias("ts"),
+            side_expr.cast(pl.Int8).alias("side"),
+            pl.col(price_col).cast(pl.Float64).alias("price"),
+            pl.col(qty_col).cast(pl.Float64).alias("qty"),
+        ]
+    ).sort("ts")
+
+
 def _parse_index_interval(zip_path: Path) -> str | None:
     match = _INDEX_INTERVAL_RE.match(zip_path.name)
     if not match:
@@ -291,6 +319,9 @@ def ingest_zip(
     elif dataset == "openInterest":
         norm = _normalize_open_interest(df, settings.timestamp_unit)
         validation = validate_open_interest(norm)
+    elif dataset == "liquidationSnapshot":
+        norm = _normalize_liquidation(df, settings.timestamp_unit)
+        validation = validate_liquidation(norm)
     elif dataset in {"indexPriceKlines", "klines"}:
         interval = _parse_index_interval(zip_path)
         norm = _normalize_index_price_klines(df, settings.timestamp_unit, interval)
@@ -386,6 +417,8 @@ def _ingest_sample(
             df = sample_funding_rate(day)
         elif dataset == "openInterest":
             df = sample_open_interest(day)
+        elif dataset == "liquidationSnapshot":
+            df = sample_liquidation_snapshot(day)
         elif dataset == "indexPriceKlines":
             df = sample_index_price_klines(day)
         else:
