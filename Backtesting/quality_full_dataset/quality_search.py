@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
+from typing import Any, Dict, List, Tuple
+import numpy as np
+from .features import _entry_trend_alignment, _slice_entry_context
 
-inject(globals(), _shared, _features, _entry_methods, _scoring)
 
 
 def _position_from_params(*args, **kwargs):

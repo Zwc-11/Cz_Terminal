@@ -1,17 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import argparse
-import json
-import math
 import sys
 
-import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -20,7 +15,7 @@ BACKTESTING_ROOT = THIS_DIR.parent
 if str(BACKTESTING_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKTESTING_ROOT))
 
-from common.replay_runner import run_replay_with_source
+from common.replay_runner import run_replay_with_source  # noqa: F401  # re-exported to execution.py
 
 REPO_ROOT = BACKTESTING_ROOT.parent
 BACKEND_SRC = REPO_ROOT / "backend" / "py" / "src"
@@ -29,7 +24,7 @@ if str(BACKEND_SRC) not in sys.path:
 
 from bmxbt.api_helpers import load_market_bars  # noqa: E402
 from bmxbt.config import load_settings  # noqa: E402
-from bmxbt.utils import parse_tf_to_ms  # noqa: E402
+from bmxbt.utils import parse_tf_to_ms  # noqa: E402,F401  # re-exported to pipeline.py
 
 ROOT = BACKTESTING_ROOT
 RESULTS_DIR = ROOT / "results"

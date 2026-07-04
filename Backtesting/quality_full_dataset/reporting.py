@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
-from . import quality_search as _quality_search
-from . import positioning as _positioning
+from typing import Any, Dict, List, Tuple
+import math
+import numpy as np
+import pandas as pd
 
-inject(globals(), _shared, _features, _entry_methods, _scoring, _quality_search, _positioning)
 def _to_signal_changes(ts_ms: np.ndarray, position: np.ndarray, qty: float) -> List[List[float]]:
     if ts_ms.size != position.size:
         raise ValueError("ts_ms and position must have same length")

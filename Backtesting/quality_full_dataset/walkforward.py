@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
-from . import quality_search as _quality_search
-from . import positioning as _positioning
+from typing import Any, Dict, List, Tuple
+import math
+import numpy as np
+from .features import _slice_entry_context
+from .quality_search import _apply_causal_risk_overlay, _apply_min_hold, _edge_corr, _enforce_day_trade_floor, _macro_day_bias, _macro_trend_fallback, _optimize_quality_positions, _position_from_params, _trade_count_segments
 
-inject(globals(), _shared, _features, _entry_methods, _scoring, _quality_search, _positioning)
 
 def _build_walkforward_positions(
     *,

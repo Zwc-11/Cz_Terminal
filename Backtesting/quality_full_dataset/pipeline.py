@@ -1,17 +1,21 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
-from . import quality_search as _quality_search
-from . import positioning as _positioning
-from . import walkforward as _walkforward
-from . import reporting as _reporting
-from . import execution as _execution
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+import json
+import math
+import numpy as np
+import pandas as pd
+from .shared import EXECUTION_PROFILES, PAPER_ENTRY_METHOD_LIBRARY, REPO_ROOT, RESULTS_DIR, ROOT, StrategyConfig, _build_strategy_configs, _discover_days, _load_bars, _resolve_execution_settings, argparse, parse_tf_to_ms
+from .features import _assert_no_label_leakage, _build_entry_context, _build_feature_frame, _build_labels
+from .entry_methods import _all_entry_methods_for_score_kind, _default_entry_methods_for_score_kind, _direction_candidates_for_score_kind, _risk_overlay_profiles_for_score_kind
+from .scoring import _score_lasso_factor, _score_lasso_factor_walkforward, _score_microstructure, _score_microstructure_research_v2, _score_nn_style, _score_nn_style_research_v2
+from .quality_search import _apply_macro_bias_postfilter, _optimize_quality_positions
+from .walkforward import _build_walkforward_positions
+from .reporting import _advanced_stats, _assign_loss_reasons, _day_trade_report
+from .execution import _plot_equity_and_entries, _run_chunked_strategy
 
-inject(globals(), _shared, _features, _entry_methods, _scoring, _quality_search, _positioning, _walkforward, _reporting, _execution)
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -242,6 +246,10 @@ def main() -> None:
 
     bars = _load_bars(symbol, bar_interval, start_day, end_day)
     feat = _build_feature_frame(bars)
+    labels = _build_labels(bars)
+    fwd_ret = labels["ret_fwd_1"].to_numpy(dtype=float)
+    # Pre-run leakage canary: abort if any feature encodes the forward return.
+    _assert_no_label_leakage(feat, fwd_ret)
     entry_context = _build_entry_context(feat)
     bars_per_day = 86_400_000.0 / float(tf_ms)
     ann_factor = float(math.sqrt(365.0 * bars_per_day))
@@ -389,13 +397,14 @@ def main() -> None:
             if args.validation_mode == "walkforward":
                 score, score_meta = _score_lasso_factor_walkforward(
                     feat,
+                    fwd_ret,
                     day_keys=day_keys,
                     days=days,
                     lookback_days=int(args.lookback_days),
                     min_train_days=int(args.min_train_days),
                 )
             else:
-                score, score_meta = _score_lasso_factor(feat)
+                score, score_meta = _score_lasso_factor(feat, fwd_ret)
         else:
             raise ValueError(f"Unknown score kind: {cfg.score_kind}")
         direction_candidates = _direction_candidates_for_score_kind(cfg.score_kind)
@@ -523,7 +532,7 @@ def main() -> None:
             size_with_confidence = cfg.score_kind in {"micro", "nn", "micro_v2", "nn_v2"}
             wf = _build_walkforward_positions(
                 score=score,
-                fwd_ret=feat["ret_fwd_1"].to_numpy(dtype=float),
+                fwd_ret=fwd_ret,
                 day_keys=day_keys,
                 days=days,
                 ann_factor=ann_factor,
@@ -652,7 +661,7 @@ def main() -> None:
                     insample_asymmetry_profiles = [(1.0, 1.0), (0.95, 1.05), (1.05, 0.95)]
             best = _optimize_quality_positions(
                 score,
-                feat["ret_fwd_1"].to_numpy(dtype=float),
+                fwd_ret,
                 ann_factor,
                 min_trades=120,
                 max_trades=9000,

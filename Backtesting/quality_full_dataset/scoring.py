@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
+from typing import Any, Dict, List, Tuple
+import math
+import numpy as np
+import pandas as pd
 
-inject(globals(), _shared, _features, _entry_methods)
 def _sigmoid(x: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-np.clip(x, -60.0, 60.0)))
 
@@ -98,7 +97,6 @@ def _score_nn_style(feat: pd.DataFrame) -> Tuple[np.ndarray, Dict[str, Any]]:
     trend_long = feat["trend_long"].to_numpy(dtype=float)
     trend_macro = feat["trend_macro"].to_numpy(dtype=float)
     mom_3 = feat["mom_3"].to_numpy(dtype=float)
-    mom_5 = feat["mom_5"].to_numpy(dtype=float)
     mom_10 = feat["mom_10"].to_numpy(dtype=float)
     mom_30 = feat["mom_30"].to_numpy(dtype=float)
     mom_60 = feat["mom_60"].to_numpy(dtype=float)
@@ -229,13 +227,13 @@ def _lasso_factor_frame(feat: pd.DataFrame) -> pd.DataFrame:
     ).replace([np.inf, -np.inf], 0.0).fillna(0.0)
 
 
-def _score_lasso_factor(feat: pd.DataFrame) -> Tuple[np.ndarray, Dict[str, Any]]:
+def _score_lasso_factor(feat: pd.DataFrame, fwd_ret: np.ndarray) -> Tuple[np.ndarray, Dict[str, Any]]:
     from sklearn.linear_model import LassoCV
     from sklearn.preprocessing import StandardScaler
 
     factors = _lasso_factor_frame(feat)
 
-    y = feat["ret_fwd_1"].to_numpy(dtype=float)
+    y = np.asarray(fwd_ret, dtype=float)
     valid = factors.notnull().all(axis=1) & np.isfinite(y)
     if int(valid.sum()) < 200:
         raise ValueError("Insufficient rows for lasso factor scoring")
@@ -278,6 +276,7 @@ def _score_lasso_factor(feat: pd.DataFrame) -> Tuple[np.ndarray, Dict[str, Any]]
 
 def _score_lasso_factor_walkforward(
     feat: pd.DataFrame,
+    fwd_ret: np.ndarray,
     *,
     day_keys: np.ndarray,
     days: List[str],
@@ -288,7 +287,7 @@ def _score_lasso_factor_walkforward(
     from sklearn.preprocessing import StandardScaler
 
     factors = _lasso_factor_frame(feat)
-    y = feat["ret_fwd_1"].to_numpy(dtype=float)
+    y = np.asarray(fwd_ret, dtype=float)
     valid_base = factors.notnull().all(axis=1).to_numpy() & np.isfinite(y)
 
     pred = np.zeros(len(feat), dtype=float)

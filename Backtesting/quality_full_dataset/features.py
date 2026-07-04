@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
+from typing import Dict, Tuple
+import math
+import numpy as np
+import pandas as pd
 
-inject(globals(), _shared)
 def _rsi(close: pd.Series, period: int = 14) -> pd.Series:
     delta = close.diff()
     up = delta.clip(lower=0)
@@ -18,7 +19,6 @@ def _build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     volume = out["volume"]
 
     out["ret_1"] = np.log(close / close.shift(1)).fillna(0.0)
-    out["ret_fwd_1"] = np.log(close.shift(-1) / close).fillna(0.0)
     out["mom_3"] = np.log(close / close.shift(3)).fillna(0.0)
     out["mom_5"] = np.log(close / close.shift(5)).fillna(0.0)
     out["mom_10"] = np.log(close / close.shift(10)).fillna(0.0)
@@ -99,6 +99,54 @@ def _build_feature_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["trend_persistence_96"] = np.sign(out["ret_1"]).rolling(96).mean().fillna(0.0)
 
     return out.replace([np.inf, -np.inf], 0.0).fillna(0.0)
+
+
+LABEL_COLUMN = "ret_fwd_1"
+_NON_FEATURE_COLUMNS = frozenset({"ts", "open", "high", "low", "close", "volume"})
+
+
+def _build_labels(df: pd.DataFrame) -> pd.DataFrame:
+    """Forward-return label, kept OUT of the feature frame so it cannot be read
+    as a feature (AUDIT.md Phase 3/4 leakage quarantine). ret_fwd_1[t] =
+    log(close[t+1] / close[t]) -- knowable only after bar t+1, so only eval /
+    selection code may consume it, and only via this explicit frame."""
+    close = df["close"]
+    fwd = np.log(close.shift(-1) / close).fillna(0.0)
+    return pd.DataFrame({"ts": df["ts"].to_numpy(), LABEL_COLUMN: fwd.to_numpy()})
+
+
+def _assert_no_label_leakage(
+    feat: pd.DataFrame, fwd_ret: np.ndarray, *, threshold: float = 0.999
+) -> None:
+    """Pre-run canary: no FEATURE column may be (near-)identical to the forward
+    return or a FUTURE shift of it -- that is lookahead. Raises on violation.
+
+    Only non-positive shifts are checked: label.shift(-k)[t] = ret_fwd_1[t+k] is
+    future information for k >= 0. Positive shifts are past values (e.g. ret_1 is
+    definitionally ret_fwd_1 shifted +1) and are legitimate, so they are excluded.
+    A genuine predictive feature correlates weakly with forward returns; a
+    correlation at/above `threshold` means the column IS the label.
+    """
+    label = pd.Series(np.asarray(fwd_ret, dtype=float))
+    feature_cols = [c for c in feat.columns if c not in _NON_FEATURE_COLUMNS]
+    for col in feature_cols:
+        column = feat[col].reset_index(drop=True)
+        for shift in (0, -1, -2):
+            # dropna is required: label.shift() introduces NaN at the ends, and
+            # correlation must be computed over aligned, valid rows.
+            paired = pd.concat([column, label.shift(shift)], axis=1).dropna()
+            feature_values = paired.iloc[:, 0]
+            label_values = paired.iloc[:, 1]
+            # A constant series has an undefined correlation and cannot encode the
+            # (varying) forward return, so it cannot be leakage.
+            if feature_values.std() == 0.0 or label_values.std() == 0.0:
+                continue
+            corr = feature_values.corr(label_values)
+            if abs(corr) >= threshold:
+                raise ValueError(
+                    f"Label leakage: feature '{col}' correlates {float(corr):.4f} with the "
+                    f"forward return (shift={shift}); features must not encode the label."
+                )
 
 
 def _build_entry_context(feat: pd.DataFrame) -> Dict[str, np.ndarray]:

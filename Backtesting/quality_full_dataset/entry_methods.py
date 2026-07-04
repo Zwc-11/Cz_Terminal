@@ -1,10 +1,7 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
+from typing import Any, Dict, List
 
-inject(globals(), _shared, _features)
 def _default_entry_methods_for_score_kind(score_kind: str) -> List[str]:
     if score_kind == "micro":
         return [

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
-from . import quality_search as _quality_search
-from . import positioning as _positioning
-from . import reporting as _reporting
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List
+import json
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from .shared import COMMON_STRATEGY_SOURCE, StrategyConfig, _load_bars, run_replay_with_source
+from .reporting import _aggregate_chunk_metrics, _build_day_signal_changes
 
-inject(globals(), _shared, _features, _entry_methods, _scoring, _quality_search, _positioning, _reporting)
 def _run_chunked_strategy(
     *,
     cfg: StrategyConfig,

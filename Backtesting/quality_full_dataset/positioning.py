@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from .module_support import inject
-from . import shared as _shared
-from . import features as _features
-from . import entry_methods as _entry_methods
-from . import scoring as _scoring
-from . import quality_search as _quality_search
+from typing import Dict, Tuple
+import numpy as np
+from .features import _apply_shock_cooldown_to_signals, _entry_method_gates, _global_directional_gates
+from .quality_search import _apply_min_hold
 
-inject(globals(), _shared, _features, _entry_methods, _scoring, _quality_search)
 def _entry_quality_shields(
     *,
     score_dir: np.ndarray,
