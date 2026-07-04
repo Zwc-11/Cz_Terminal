@@ -29,6 +29,7 @@ dev = [
     "maturin==1.6.0",
     "pytest==8.2.2",
     "httpx==0.27.2",
+    "hypothesis==6.156.1",
     "ruff==0.8.1",
     "black==24.10.0",
 ]

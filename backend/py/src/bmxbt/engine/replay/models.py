@@ -22,6 +22,7 @@ class OrderStatus(str, Enum):
     PARTIAL = "partial"
     FILLED = "filled"
     CANCELLED = "cancelled"
+    REJECTED = "rejected"
 
 
 class FillModel(str, Enum):
@@ -100,6 +101,7 @@ class ReplayConfig:
     deterministic: bool = True
     market_fill: MarketFillModel = MarketFillModel.DEPTH
     slippage_bps: float = 0.0
+    on_empty_book: str = "reject"
     bar_interval_ms: Optional[int] = None
     max_equity_points: int = 2000
     progress_interval_ms: int = 200

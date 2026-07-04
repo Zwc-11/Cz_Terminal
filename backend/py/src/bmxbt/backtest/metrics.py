@@ -5,11 +5,71 @@ from typing import Dict, List
 
 import polars as pl
 
+# Crypto trades 24/7/365, so returns are annualized on a 365-day basis. This is the
+# single Sharpe/vol convention for the whole codebase (AUDIT.md Phase 3 / Phase 4 #23):
+# resample equity to one point per UTC day, then annualize daily returns by sqrt(365).
+ANNUALIZATION_DAYS = 365.0
+
+# profit_factor when a run has winners but zero losers. A perfect run must rank ABOVE
+# ordinary runs (the old code returned 0.0, sorting perfect runs last). We use a large
+# finite sentinel rather than +inf so results stay JSON-serializable.
+PROFIT_FACTOR_NO_LOSS = 1.0e9
+
+_MS_PER_DAY = 24 * 3600 * 1000
+
 
 def _safe_float(value: float | int | None) -> float:
     if value is None:
         return 0.0
     return float(value)
+
+
+def annualized_sharpe_from_returns(
+    returns: List[float], periods_per_year: float = ANNUALIZATION_DAYS
+) -> float:
+    """Annualized Sharpe of an already-periodic return series (one shared helper)."""
+    values = [float(r) for r in returns]
+    if len(values) < 2:
+        return 0.0
+    mean = sum(values) / len(values)
+    variance = sum((v - mean) ** 2 for v in values) / len(values)
+    std = variance ** 0.5
+    if std <= 0:
+        return 0.0
+    return (mean / std) * math.sqrt(periods_per_year)
+
+
+def _daily_equity(equity: pl.DataFrame) -> pl.Series:
+    """Last equity value per UTC day, so return stats are time-based not event-based."""
+    if equity.is_empty() or "ts" not in equity.columns or "equity" not in equity.columns:
+        return pl.Series("equity", [], dtype=pl.Float64)
+    df = equity.select(["ts", "equity"]).sort("ts")
+    df = df.with_columns((pl.col("ts") // _MS_PER_DAY).alias("_day"))
+    daily = df.group_by("_day").agg(pl.col("equity").last()).sort("_day")
+    return daily.get_column("equity")
+
+
+def _empty_metrics() -> Dict[str, float]:
+    return {
+        "total_return": 0.0,
+        "cagr": 0.0,
+        "vol": 0.0,
+        "sharpe": 0.0,
+        "sortino": 0.0,
+        "max_drawdown": 0.0,
+        "calmar": 0.0,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": 0.0,
+        "profit_factor": 0.0,
+        "exposure_time": 0.0,
+        "trades_per_day": 0.0,
+        "best_trade": 0.0,
+        "worst_trade": 0.0,
+        "turnover": 0.0,
+        "avg_holding_bars": 0.0,
+        "equity_nonpositive": 0.0,
+    }
 
 
 def compute_metrics(
@@ -19,25 +79,7 @@ def compute_metrics(
     tf_ms: int,
 ) -> Dict[str, float]:
     if equity.is_empty():
-        return {
-            "total_return": 0.0,
-            "cagr": 0.0,
-            "vol": 0.0,
-            "sharpe": 0.0,
-            "sortino": 0.0,
-            "max_drawdown": 0.0,
-            "calmar": 0.0,
-            "win_rate": 0.0,
-            "avg_win": 0.0,
-            "avg_loss": 0.0,
-            "profit_factor": 0.0,
-            "exposure_time": 0.0,
-            "trades_per_day": 0.0,
-            "best_trade": 0.0,
-            "worst_trade": 0.0,
-            "turnover": 0.0,
-            "avg_holding_bars": 0.0,
-        }
+        return _empty_metrics()
 
     equity_series = equity.get_column("equity")
     start_equity = float(equity_series[0])
@@ -47,26 +89,30 @@ def compute_metrics(
     start_ts = int(equity.get_column("ts")[0])
     end_ts = int(equity.get_column("ts")[-1])
     elapsed_years = max((end_ts - start_ts) / (365 * 24 * 3600 * 1000), 1e-9)
-    cagr = (end_equity / start_equity) ** (1 / elapsed_years) - 1 if start_equity > 0 else 0.0
 
-    returns = equity_series.pct_change().drop_nulls()
-    mean_ret = returns.mean() if returns.len() else 0.0
-    std_ret = returns.std() if returns.len() else 0.0
-    periods_per_year = (365 * 24 * 3600 * 1000) / tf_ms
-    vol = std_ret * math.sqrt(periods_per_year) if std_ret is not None else 0.0
-    sharpe = (
-        (mean_ret / std_ret) * math.sqrt(periods_per_year)
-        if std_ret and std_ret > 0
-        else 0.0
-    )
+    # Negative/zero terminal equity makes (end/start)**(1/years) complex in Python and
+    # previously crashed JSON serialization. Guard it: CAGR is undefined once equity is
+    # wiped out, so report a total loss and flag it.
+    equity_nonpositive = 0.0
+    if start_equity > 0 and end_equity > 0:
+        cagr = (end_equity / start_equity) ** (1 / elapsed_years) - 1
+    else:
+        cagr = -1.0
+        equity_nonpositive = 1.0
 
-    downside = returns.filter(returns < 0)
+    # Time-based (daily) return stats -- not event-stride -- so Sharpe/vol/sortino are
+    # comparable across runs regardless of event density.
+    daily_equity = _daily_equity(equity)
+    daily_returns = daily_equity.pct_change().drop_nulls()
+    ann = math.sqrt(ANNUALIZATION_DAYS)
+    mean_ret = daily_returns.mean() if daily_returns.len() else 0.0
+    std_ret = daily_returns.std() if daily_returns.len() else 0.0
+    vol = (std_ret or 0.0) * ann
+    sharpe = (mean_ret / std_ret) * ann if std_ret and std_ret > 0 else 0.0
+
+    downside = daily_returns.filter(daily_returns < 0)
     downside_std = downside.std() if downside.len() else 0.0
-    sortino = (
-        (mean_ret / downside_std) * math.sqrt(periods_per_year)
-        if downside_std and downside_std > 0
-        else 0.0
-    )
+    sortino = (mean_ret / downside_std) * ann if downside_std and downside_std > 0 else 0.0
 
     max_drawdown = float(equity.get_column("drawdown").min())
     calmar = cagr / abs(max_drawdown) if max_drawdown < 0 else 0.0
@@ -77,7 +123,12 @@ def compute_metrics(
     win_rate = len(wins) / len(pnls) if pnls else 0.0
     avg_win = sum(wins) / len(wins) if wins else 0.0
     avg_loss = sum(losses) / len(losses) if losses else 0.0
-    profit_factor = sum(wins) / abs(sum(losses)) if losses else 0.0
+    if losses:
+        profit_factor = sum(wins) / abs(sum(losses))
+    elif wins:
+        profit_factor = PROFIT_FACTOR_NO_LOSS
+    else:
+        profit_factor = 0.0
     best_trade = max(pnls) if pnls else 0.0
     worst_trade = min(pnls) if pnls else 0.0
 
@@ -119,4 +170,5 @@ def compute_metrics(
         "worst_trade": worst_trade,
         "turnover": turnover,
         "avg_holding_bars": avg_holding_bars,
+        "equity_nonpositive": equity_nonpositive,
     }

@@ -32,13 +32,14 @@ class BacktestResult:
     summary: dict
 
 
-def _asof_index(ts_array, ts: int) -> Optional[int]:
+def _forward_fill_index(ts_array, ts: int) -> Optional[int]:
+    """First book snapshot at or after ``ts`` (no stale fills)."""
     import numpy as np
 
-    idx = np.searchsorted(ts_array, ts, side="right") - 1
-    if idx < 0:
+    idx = int(np.searchsorted(ts_array, ts, side="left"))
+    if idx >= len(ts_array):
         return None
-    return int(idx)
+    return idx
 
 
 def _extract_levels(row: dict, depth_levels: int) -> tuple[list[float], list[float], list[float], list[float]]:
@@ -60,6 +61,7 @@ def execute_orders(
     depth_levels: int,
     fees_bps: float,
     use_rust: bool = True,
+    latency_ms: int = 0,
 ) -> List[TradeFill]:
     if book_df.is_empty():
         raise ValueError("bookDepth data is required for execution")
@@ -68,9 +70,11 @@ def execute_orders(
     rows = book_df.to_dicts()
     fills: List[TradeFill] = []
     for order in orders:
-        idx = _asof_index(ts_array, order.ts)
+        arrival_ts = order.ts + max(latency_ms, 0)
+        idx = _forward_fill_index(ts_array, arrival_ts)
         if idx is None:
             continue
+        fill_ts = int(ts_array[idx])
         bid_px, bid_qty, ask_px, ask_qty = _extract_levels(rows[idx], depth_levels)
         fill_px, filled_qty, levels_used = fill_market_order(
             bid_px, bid_qty, ask_px, ask_qty, order.side, order.qty, use_rust=use_rust
@@ -80,7 +84,7 @@ def execute_orders(
         fee = fill_px * filled_qty * fees_bps / 10_000.0
         fills.append(
             TradeFill(
-                ts=order.ts,
+                ts=fill_ts,
                 side=order.side,
                 qty=filled_qty,
                 price=fill_px,

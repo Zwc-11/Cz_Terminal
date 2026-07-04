@@ -55,11 +55,11 @@ class PortfolioState:
                 fee_alloc = self.position.fees_open * (closing_qty / abs(pos))
                 self.position.fees_open -= fee_alloc
             pnl = (price - self.position.avg_price) * closing_qty * direction
-            self.position.realized_pnl += pnl - fee_alloc - fee
+            fee_close = fee * (closing_qty / qty) if qty > 0 else fee
+            self.position.realized_pnl += pnl - fee_alloc - fee_close
             remaining_qty = qty - closing_qty
             if abs(pos) == closing_qty:
                 if remaining_qty > 0:
-                    # Reverse.
                     self.position.qty = side * remaining_qty
                     self.position.avg_price = price
                     self.position.fees_open = fee * (remaining_qty / qty) if qty > 0 else 0.0

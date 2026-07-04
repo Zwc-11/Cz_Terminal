@@ -99,18 +99,41 @@ def test_limit_fill_conservative() -> None:
     assert math.isclose(report.fills[0].qty, 1.0, rel_tol=1e-6)
 
 
-def test_limit_fill_probabilistic_deterministic_off() -> None:
+def test_limit_fill_probabilistic_deterministic_scaled() -> None:
+    # deterministic=True (the reproducible default) fills the scaled quantity with no RNG.
     market = MarketState()
     market.update_snapshot(
         0, bids=[BookLevel(price=100.0, qty=0.0)], asks=[BookLevel(price=101.0, qty=1.0)]
     )
-    cfg = _base_config(FillModel.PROBABILISTIC, queue_alpha=0.0, deterministic=False)
+    cfg = _base_config(FillModel.PROBABILISTIC, queue_alpha=0.0, deterministic=True)
     engine = ExecutionEngine(cfg, market)
     engine.place_order(1, 1.0, OrderType.LIMIT, 100.0, ts=0)
     engine.on_snapshot(0)
     report = engine.on_trade(100.0, 0.5, -1, ts=1)
     assert report.fills
     assert math.isclose(report.fills[0].qty, 0.25, rel_tol=1e-6)
+
+
+def test_limit_fill_probabilistic_stochastic_seed_reproducible() -> None:
+    # deterministic=False draws the seeded RNG gate; identical seed reproduces exactly.
+    def run(seed: int):
+        market = MarketState()
+        market.update_snapshot(
+            0, bids=[BookLevel(price=100.0, qty=0.0)], asks=[BookLevel(price=101.0, qty=1.0)]
+        )
+        cfg = replace(
+            _base_config(FillModel.PROBABILISTIC, queue_alpha=0.0, deterministic=False),
+            seed=seed,
+        )
+        engine = ExecutionEngine(cfg, market)
+        engine.place_order(1, 1.0, OrderType.LIMIT, 100.0, ts=0)
+        engine.on_snapshot(0)
+        out = []
+        for i in range(1, 6):
+            out.extend(engine.on_trade(100.0, 0.2, -1, ts=i).fills)
+        return tuple(round(f.qty, 6) for f in out)
+
+    assert run(42) == run(42)
 
 
 def test_portfolio_fee_and_pnl() -> None:
@@ -142,7 +165,7 @@ def on_bar(bar, market, portfolio, orders):
     if bar["ts"] == 60000:
         orders.sell_market(1)
 """
-    cfg = _base_config(bar_interval_ms=60_000)
+    cfg = replace(_base_config(bar_interval_ms=60_000), on_empty_book="last_price")
     engine = MarketReplayEngine(cfg, trades, snapshots, strategy=load_python_strategy(strategy_source))
     result = engine.run()
     assert result.blotter

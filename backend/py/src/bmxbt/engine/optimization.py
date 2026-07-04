@@ -1,3 +1,11 @@
+"""Parameter-sweep optimizer.
+
+IMPORTANT (honesty note, AUDIT.md Phase 3 / Phase 20): this optimizer sweeps ONLY the
+built-in moving-average-crossover template (params: fast_period, slow_period, use_ema,
+allow_short). It does NOT execute or optimize the strategy currently open in the editor.
+Arbitrary user-strategy sweeps are on the roadmap; until then, treat every optimization
+result as an MA-crossover template sweep.
+"""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -6,6 +14,7 @@ import itertools
 import os
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from bmxbt.backtest.metrics import annualized_sharpe_from_returns
 from bmxbt.backtest.strategies import calculate_ema, calculate_sma, compute_strategy_metrics
 
 MAX_SWEEP_VALUES = 10000
@@ -252,12 +261,8 @@ def _sharpe_from_equity(equity_points: List[float]) -> float:
         if prev <= 0:
             continue
         returns.append((curr - prev) / prev)
-    if not returns:
-        return 0.0
-    avg_return = sum(returns) / len(returns)
-    variance = sum((r - avg_return) ** 2 for r in returns) / len(returns)
-    std_return = variance ** 0.5
-    return (avg_return / std_return * (252 ** 0.5)) if std_return > 0 else 0.0
+    # One shared, crypto-daily (sqrt(365)) Sharpe convention across the codebase.
+    return annualized_sharpe_from_returns(returns)
 
 
 def _build_combo_row(
