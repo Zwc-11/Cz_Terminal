@@ -878,3 +878,31 @@ export const optimizeStreamEventSchema = z.discriminatedUnion('type', [
     message: z.string()
   }).passthrough()
 ])
+
+
+
+export const runSummarySchema = z.object({
+  run_id: z.string(),
+  type: z.string().nullable().optional(),
+  strategy: z.string().nullable().optional(),
+  symbol: z.string().nullable().optional(),
+  tf: z.string().nullable().optional(),
+  start: z.string().nullable().optional(),
+  end: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  metrics: z.record(z.any()).optional().default({})
+})
+
+export const runListSchema = apiEnvelope(
+  z.object({
+    runs: z.array(runSummarySchema)
+  })
+)
+
+export const runDetailSchema = apiEnvelope(
+  z.object({
+    run_id: z.string(),
+    config: z.record(z.any()).optional().default({}),
+    metrics: z.record(z.any()).optional().default({})
+  })
+)

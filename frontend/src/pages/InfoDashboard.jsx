@@ -73,6 +73,9 @@ export default function InfoDashboard() {
         <Link className="info-nav__button" to="/backtest">
           BTST / Backtesting Terminal
         </Link>
+        <Link className="info-nav__button" to="/runs">
+          RUNS / Registry
+        </Link>
         <Link className="info-nav__button" to="/research/polymarket15m">
           Research / Polymarket 15m
         </Link>

@@ -13,6 +13,8 @@ import {
   polymarketRunSchema,
   replayResultsSchema,
   runIdSchema,
+  runListSchema,
+  runDetailSchema,
   runStatusSchema,
   walletDiscoverySchema,
   walletFeedSchema,
@@ -363,6 +365,16 @@ export async function postOptimizeRun(payload) {
 
 export async function fetchRunMetrics(runId) {
   const response = await requestApi(`/runs/${runId}/metrics`, metricsSchema)
+  return response.data
+}
+
+export async function fetchRuns() {
+  const response = await requestApi('/runs', runListSchema)
+  return response.data.runs
+}
+
+export async function fetchRunDetail(runId) {
+  const response = await requestApi(`/runs/${runId}`, runDetailSchema)
   return response.data
 }
 

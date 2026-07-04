@@ -12,6 +12,7 @@ import JournalWorkspace from './pages/JournalWorkspace'
 import TerminalWorkspace from './pages/TerminalWorkspace'
 import BacktestTerminal from './pages/BacktestTerminal'
 import PolymarketResearch from './pages/PolymarketResearch'
+import RunsExplorer from './pages/RunsExplorer'
 import useBackendStatus from './hooks/useBackendStatus'
 import useClock from './hooks/useClock'
 import useKeyBindings from './hooks/useKeyBindings'
@@ -46,6 +47,7 @@ function AppShell() {
           <Route path="/journal" element={<JournalWorkspace />} />
           <Route path="/info" element={<InfoDashboard />} />
           <Route path="/backtest" element={<BacktestTerminal />} />
+          <Route path="/runs" element={<RunsExplorer />} />
           <Route path="/research/polymarket15m" element={<PolymarketResearch />} />
         </Routes>
       </div>
