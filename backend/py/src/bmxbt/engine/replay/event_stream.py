@@ -180,6 +180,35 @@ def merge_event_stream(
             snap = next(snapshots, None)
 
 
+def merge_funding_events(
+    events: Iterator[object],
+    funding: Iterator[object],
+) -> Iterator[object]:
+    """Interleave FUNDING events into an already ts-ordered event stream.
+
+    At an equal timestamp, funding settles AFTER the market events (it accrues
+    against the latest mark), so a market event is emitted before a funding
+    event sharing its timestamp.
+    """
+    event = next(events, None)
+    fund = next(funding, None)
+    while event is not None or fund is not None:
+        if fund is None:
+            yield event
+            event = next(events, None)
+            continue
+        if event is None:
+            yield fund
+            fund = next(funding, None)
+            continue
+        if fund.ts < event.ts:
+            yield fund
+            fund = next(funding, None)
+        else:
+            yield event
+            event = next(events, None)
+
+
 def estimate_event_counts(
     settings: Settings, symbol: str, start_ms: int, end_ms: int
 ) -> EventStreamStats:

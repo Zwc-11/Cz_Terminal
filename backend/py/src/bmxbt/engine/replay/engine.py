@@ -5,11 +5,11 @@ import inspect
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
-from bmxbt.engine.replay.event_stream import EventStreamStats, merge_event_stream
+from bmxbt.engine.replay.event_stream import EventStreamStats, merge_event_stream, merge_funding_events
 from bmxbt.engine.replay.execution import ExecutionEngine
 from bmxbt.engine.replay.market_state import BookLevel, MarketState
 from bmxbt.engine.replay.metrics import compute_replay_metrics
-from bmxbt.engine.replay.models import Fill, OrderType, ReplayConfig, SnapshotEvent, TradeEvent
+from bmxbt.engine.replay.models import Fill, FundingEvent, OrderType, ReplayConfig, SnapshotEvent, TradeEvent
 from bmxbt.engine.replay.perf import PerfTracker
 from bmxbt.engine.replay.portfolio import PortfolioState
 from bmxbt.engine.replay.recorder import ReplayRecorder
@@ -167,6 +167,7 @@ class MarketReplayEngine:
         stats: Optional[EventStreamStats] = None,
         strategy: Optional[StrategyAdapter] = None,
         perf: Optional[PerfTracker] = None,
+        funding: Optional[Iterator[FundingEvent]] = None,
     ) -> None:
         self.config = config
         self.market = MarketState(ts=config.start_ts)
@@ -176,7 +177,8 @@ class MarketReplayEngine:
         self._strategy = strategy
         self._perf = perf
         self._orders_api = OrdersAPI(self)
-        self._events = merge_event_stream(trades, snapshots)
+        merged = merge_event_stream(trades, snapshots)
+        self._events = merge_funding_events(merged, funding) if funding is not None else merged
         self._events_processed = 0
         self._cancelled = False
         self._bar_interval_ms = config.bar_interval_ms
@@ -532,6 +534,16 @@ class MarketReplayEngine:
                     strategy_time += time.perf_counter() - t0
             if bar:
                 emit_payload({"type": "bar", "data": bar})
+        elif isinstance(event, FundingEvent):
+            self.market.ts = event.ts
+            mark = self.market.last_price or self.market.mid or 0.0
+            payment = self.portfolio.apply_funding(event.rate, mark)
+            emit_payload(
+                {
+                    "type": "funding",
+                    "data": {"ts": event.ts, "rate": event.rate, "mark": mark, "payment": payment},
+                }
+            )
         self._events_processed += 1
         self._maybe_record_equity(self.market.ts, emit=emit_payload if emit else None)
         now = time.perf_counter()

@@ -20,6 +20,7 @@ class PortfolioState:
     cash: float
     position: PositionState = field(default_factory=PositionState)
     fees_paid: float = 0.0
+    funding_paid: float = 0.0
 
     def mark(self, price: float) -> float:
         if self.position.qty == 0:
@@ -27,6 +28,18 @@ class PortfolioState:
         else:
             self.position.unrealized_pnl = (price - self.position.avg_price) * self.position.qty
         return self.cash + self.position.qty * price
+
+    def apply_funding(self, rate: float, mark_price: float) -> float:
+        """Accrue perpetual funding on the open position at settlement.
+
+        Convention: a LONG pays when the rate is positive (cash out); a SHORT
+        receives it. Returns the signed payment (positive = paid out of cash).
+        A flat position, zero rate, or zero mark all yield a zero payment.
+        """
+        payment = self.position.qty * mark_price * rate
+        self.cash -= payment
+        self.funding_paid += payment
+        return payment
 
     def apply_fill(self, fill: Fill) -> Dict[str, float]:
         side = fill.side

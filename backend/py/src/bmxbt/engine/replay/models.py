@@ -9,6 +9,7 @@ class EventType(str, Enum):
     TRADE = "trade"
     SNAPSHOT = "snapshot"
     BAR = "bar"
+    FUNDING = "funding"
 
 
 class OrderType(str, Enum):
@@ -51,6 +52,15 @@ class SnapshotEvent:
     ts: int
     bids: List[tuple[float, float]]
     asks: List[tuple[float, float]]
+
+
+@dataclass(frozen=True)
+class FundingEvent:
+    """Perpetual funding settlement. ``rate`` is the funding rate for the interval
+    (e.g. 0.0001 = 1 bp); longs pay shorts when the rate is positive."""
+
+    ts: int
+    rate: float
 
 
 @dataclass
