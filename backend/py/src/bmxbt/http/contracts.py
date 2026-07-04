@@ -54,6 +54,22 @@ class RunResponse(BaseModel):
     run_id: str
 
 
+class RunSummary(BaseModel):
+    run_id: str
+    type: Optional[str] = None
+    strategy: Optional[str] = None
+    symbol: Optional[str] = None
+    tf: Optional[str] = None
+    start: Optional[str] = None
+    end: Optional[str] = None
+    created_at: Optional[str] = None
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+
+
+class RunListData(BaseModel):
+    runs: List[RunSummary] = Field(default_factory=list)
+
+
 class SweepResponse(BaseModel):
     runs: List[Dict[str, object]]
     best_by_sharpe: Optional[str]

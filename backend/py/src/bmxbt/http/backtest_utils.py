@@ -93,9 +93,16 @@ def equity_and_positions(
         unrealized = (float(row["close"]) - avg_price) * position if position != 0 else 0.0
         position_rows.append((ts, position, avg_price, unrealized))
     equity_df = pl.DataFrame(equity_rows, schema=["ts", "equity"])
-    running_max = equity_df.get_column("equity").cum_max()
-    drawdown = (equity_df.get_column("equity") - running_max) / running_max
-    equity_df = equity_df.with_columns(drawdown.alias("drawdown"))
+    peak = pl.col("equity").cum_max()
+    # Guard against a non-positive running peak (equity starts at 0 before the
+    # first fill): (equity - peak) / peak would be 0/0 = NaN. A non-positive peak
+    # means no gain has been recorded yet, so drawdown is 0. (AUDIT Phase 4 #24.)
+    equity_df = equity_df.with_columns(
+        pl.when(peak > 0)
+        .then((pl.col("equity") - peak) / peak)
+        .otherwise(0.0)
+        .alias("drawdown")
+    )
     positions_df = pl.DataFrame(
         position_rows,
         schema=["ts", "position_qty", "avg_price", "unrealized_pnl"],

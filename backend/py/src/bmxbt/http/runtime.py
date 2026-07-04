@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from bmxbt.artifacts import RunRegistry
 from bmxbt.engine.replay.portfolio import PortfolioState
 from bmxbt.logging_utils import configure_logging, get_logger
 
@@ -17,8 +18,33 @@ configure_logging()
 logger = get_logger(__name__)
 
 API_VERSION = "v1"
+# In-process warm cache. The durable source of truth is the on-disk RunRegistry
+# (see get_run/list_persisted_runs); RUNS only avoids re-reading disk within the
+# life of one process. Runs therefore survive a backend restart.
 RUNS: Dict[str, Dict[str, object]] = {}
 REPLAY_RUNS: Dict[str, Dict[str, object]] = {}
+
+
+def get_registry() -> RunRegistry:
+    from bmxbt.config import load_settings
+
+    return RunRegistry(load_settings().data_root / "runs")
+
+
+def get_run(run_id: str) -> Optional[Dict[str, object]]:
+    """Return a run from the in-process cache, else load it from the registry.
+
+    The registry read is persistence (runs must survive restart / deep links),
+    not a speculative fallback: a cache miss after restart is the normal path.
+    """
+    cached = RUNS.get(run_id)
+    if cached is not None:
+        return cached
+    return get_registry().load(run_id)
+
+
+def list_persisted_runs() -> List[Dict[str, Any]]:
+    return get_registry().list_runs()
 
 
 def json_default(value: Any) -> object:
@@ -166,12 +192,14 @@ def load_result_from_dir(run_dir: Path, timeout_s: float = 0.0) -> Optional[Dict
 
 
 def should_use_cpp(repo_root: Path) -> bool:
-    flag = os.getenv("BMXBT_CPP_ENGINE", "auto").lower()
-    if flag in {"0", "false", "no"}:
-        return False
-    if flag in {"1", "true", "yes"}:
-        return True
-    return find_cpp_engine(repo_root) is not None
+    # Default OFF. Never silently route replay through a committed binary that may not
+    # match the checked-in C++ sources -- that is a reproducibility and trust hazard
+    # (AUDIT.md Phase 3 engine_cpp, Phase 18 Stage 0). Requires explicit opt-in AND a
+    # present binary; flip on only once a Python<->C++ parity suite exists.
+    flag = os.getenv("BMXBT_CPP_ENGINE", "off").lower()
+    if flag in {"1", "true", "yes", "on"}:
+        return find_cpp_engine(repo_root) is not None
+    return False
 
 
 def compute_drawdowns(equity_rows: List[Dict[str, Any]]) -> None:

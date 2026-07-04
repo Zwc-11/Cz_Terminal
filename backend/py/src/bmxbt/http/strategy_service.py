@@ -1,18 +1,19 @@
 from __future__ import annotations
 
 import time
-import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from bmxbt.artifacts import compute_run_id, data_manifest_from_bars
+from bmxbt.backtest.metrics import annualized_sharpe_from_returns
 from bmxbt.api_helpers import load_market_bars
 from bmxbt.backtest.strategies import compute_strategy_metrics, run_ma_crossover
 from bmxbt.config import load_settings
 
 from .backtest_utils import build_blotter_from_trades, build_positions_from_trades
 from .contracts import EquityPoint, SignalRow, StrategyRunData, StrategyRunRequest, TradeRow
-from .runtime import RUNS
+from .runtime import RUNS, get_registry
 
 
 def execute_strategy_run(request: StrategyRunRequest) -> StrategyRunData:
@@ -79,10 +80,7 @@ def execute_strategy_run(request: StrategyRunRequest) -> StrategyRunData:
             curr_eq = equity_rows[idx]["equity"]
             if prev_eq > 0:
                 returns.append((curr_eq - prev_eq) / prev_eq)
-        if returns:
-            avg_return = sum(returns) / len(returns)
-            std_return = (sum((item - avg_return) ** 2 for item in returns) / len(returns)) ** 0.5
-            sharpe = (avg_return / std_return * (252**0.5)) if std_return > 0 else 0.0
+        sharpe = annualized_sharpe_from_returns(returns)
 
     metrics["sharpe"] = round(sharpe, 2)
     metrics["max_drawdown"] = round(max_drawdown, 2)
@@ -91,18 +89,48 @@ def execute_strategy_run(request: StrategyRunRequest) -> StrategyRunData:
     runtime_ms = int((time.time() - start_time) * 1000)
     positions = build_positions_from_trades(bars_df, result.trades)
     blotter = build_blotter_from_trades(result.trades)
-    run_id = f"STRAT-{uuid.uuid4().hex[:8]}"
+    signals = [signal.to_dict() for signal in result.signals]
+
+    params = {
+        "strategy_name": request.strategy_name,
+        "fast_period": request.fast_period,
+        "slow_period": request.slow_period,
+        "use_ema": request.use_ema,
+        "allow_short": request.allow_short,
+        "fees_bps": request.fees_bps,
+        "slippage_bps": request.slippage_bps,
+        "qty": 1.0,
+    }
+    manifest = data_manifest_from_bars(
+        bars_df, symbol=request.symbol, tf=request.tf, start=request.start, end=request.end
+    )
+    run_id = compute_run_id("strategy", params, manifest)
+    created_at = datetime.now(tz=timezone.utc).isoformat()
     RUNS[run_id] = {
         "type": "strategy",
         "strategy": request.strategy_name,
-        "signals": [signal.to_dict() for signal in result.signals],
+        "signals": signals,
         "trades": result.trades,
         "equity": equity_rows,
         "positions": positions,
         "metrics": metrics,
         "blotter": blotter,
-        "created_at": datetime.now(tz=timezone.utc).isoformat(),
+        "created_at": created_at,
     }
+    get_registry().save(
+        run_id,
+        kind="strategy",
+        params=params,
+        data_manifest=manifest,
+        metrics=metrics,
+        equity=equity_rows,
+        trades=result.trades,
+        positions=positions,
+        blotter=blotter,
+        signals=signals,
+        strategy=request.strategy_name,
+        created_at=created_at,
+    )
 
     return StrategyRunData(
         run_id=run_id,

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, WebSocket
 
 from bmxbt.api_helpers import load_market_bars
+from bmxbt.artifacts import compute_run_id, data_manifest_from_bars
 from bmxbt.backtest.engine import TradeFill, execute_orders
 from bmxbt.config import load_settings
 from bmxbt.engine.metrics import compute_metrics
@@ -30,13 +30,15 @@ from ..contracts import (
     EquityPoint,
     PositionRow,
     PositionsData,
+    RunListData,
     RunRequest,
     RunResponse,
     RunStatusData,
+    RunSummary,
     TradeRow,
     TradesData,
 )
-from ..runtime import API_VERSION, RUNS, logger
+from ..runtime import API_VERSION, RUNS, get_registry, get_run, list_persisted_runs, logger
 
 
 router = APIRouter()
@@ -104,21 +106,54 @@ def create_run(request: RunRequest) -> ApiResponse[RunResponse]:
     equity_df, positions_df = equity_and_positions(bars_df, fills)
     trades = trades_from_fills(fills)
     metrics = compute_metrics(equity_df, trades, positions_df, tf_ms)
-    run_id = f"RUN-{uuid.uuid4().hex[:8]}"
+
+    params = {
+        "fees_bps": request.fees_bps,
+        "slippage_model": request.slippage_model,
+        "slippage_bps": request.slippage_bps,
+        "execution_timing": request.execution_timing,
+        "max_leverage": request.max_leverage,
+        "position_mode": request.position_mode,
+        "qty": 1.0,
+    }
+    manifest = data_manifest_from_bars(
+        bars_df, symbol=request.symbol, tf=request.tf, start=request.start, end=request.end
+    )
+    run_id = compute_run_id("backtest", params, manifest)
+    blotter = build_blotter_from_fills(fills, trades)
+    created_at = datetime.now(tz=timezone.utc).isoformat()
     RUNS[run_id] = {
         "equity": equity_df,
         "positions": positions_df,
         "trades": trades,
         "metrics": metrics,
-        "blotter": build_blotter_from_fills(fills, trades),
-        "created_at": datetime.now(tz=timezone.utc).isoformat(),
+        "blotter": blotter,
+        "created_at": created_at,
     }
+    get_registry().save(
+        run_id,
+        kind="backtest",
+        params=params,
+        data_manifest=manifest,
+        metrics=metrics,
+        equity=equity_df,
+        trades=trades,
+        positions=positions_df,
+        blotter=blotter,
+        created_at=created_at,
+    )
     return ApiResponse(data=RunResponse(run_id=run_id))
+
+
+@router.get("/runs", response_model=ApiResponse[RunListData])
+def list_runs() -> ApiResponse[RunListData]:
+    summaries = list_persisted_runs()
+    return ApiResponse(data=RunListData(runs=[RunSummary(**row) for row in summaries]))
 
 
 @router.get("/runs/{run_id}/metrics", response_model=ApiResponse[Dict[str, Any]])
 def run_metrics(run_id: str) -> ApiResponse[Dict[str, Any]]:
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     return ApiResponse(data=run["metrics"])
@@ -126,7 +161,7 @@ def run_metrics(run_id: str) -> ApiResponse[Dict[str, Any]]:
 
 @router.get("/runs/{run_id}/equity", response_model=ApiResponse[EquityData])
 def run_equity(run_id: str) -> ApiResponse[EquityData]:
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     rows = rows_from_data(run.get("equity"))
@@ -135,7 +170,7 @@ def run_equity(run_id: str) -> ApiResponse[EquityData]:
 
 @router.get("/runs/{run_id}/blotter", response_model=ApiResponse[BlotterData])
 def run_blotter(run_id: str) -> ApiResponse[BlotterData]:
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     blotter = run.get("blotter") or build_blotter_from_trades(run.get("trades", []))
@@ -144,7 +179,7 @@ def run_blotter(run_id: str) -> ApiResponse[BlotterData]:
 
 @router.get("/runs/{run_id}/trades", response_model=ApiResponse[TradesData])
 def run_trades(run_id: str) -> ApiResponse[TradesData]:
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     return ApiResponse(data=TradesData(rows=[TradeRow(**row) for row in run["trades"]]))
@@ -152,7 +187,7 @@ def run_trades(run_id: str) -> ApiResponse[TradesData]:
 
 @router.get("/runs/{run_id}/positions", response_model=ApiResponse[PositionsData])
 def run_positions(run_id: str) -> ApiResponse[PositionsData]:
-    run = RUNS.get(run_id)
+    run = get_run(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     rows = rows_from_data(run.get("positions"))
@@ -169,7 +204,7 @@ def run_status() -> ApiResponse[RunStatusData]:
 @router.websocket("/ws/runs/{run_id}")
 async def run_ws(ws: WebSocket, run_id: str) -> None:
     await ws.accept()
-    if run_id not in RUNS:
+    if get_run(run_id) is None:
         await ws.send_json({"version": API_VERSION, "status": "error", "message": "Run not found"})
         await ws.close()
         return
