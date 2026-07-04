@@ -18,6 +18,7 @@ from bmxbt.engine.replay import (
     estimate_event_counts,
     iter_snapshot_events,
     iter_trade_events,
+    iter_funding_events,
     load_python_strategy,
 )
 from bmxbt.engine.replay.bin_writer import build_event_bin_ms
@@ -208,7 +209,12 @@ def replay_worker(run_id: str, request: Any) -> None:
 
     trades_iter = timed_iter(iter_trade_events(settings, request.symbol, start_ms, end_ms))
     snapshots_iter = timed_iter(iter_snapshot_events(settings, request.symbol, start_ms, end_ms))
-    engine = MarketReplayEngine(config, trades_iter, snapshots_iter, stats=stats, strategy=strategy, perf=perf)
+    # Funding accrues only if fundingRate data has been ingested for this range;
+    # otherwise the iterator is empty and the run is unchanged.
+    funding_iter = iter_funding_events(settings, request.symbol, start_ms, end_ms)
+    engine = MarketReplayEngine(
+        config, trades_iter, snapshots_iter, stats=stats, strategy=strategy, perf=perf, funding=funding_iter
+    )
     run_state["engine"] = engine
 
     total_events = stats.trades + stats.snapshots
