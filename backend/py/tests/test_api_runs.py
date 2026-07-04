@@ -92,6 +92,40 @@ def test_sweep_output(monkeypatch) -> None:
         assert "max_drawdown" in row
         assert "profit_factor" in row
         assert "win_rate" in row
+        assert "robust_sharpe" in row  # parameter-space robustness (Stage 4)
+    assert "most_robust" in data
+    # fee-stress is opt-in and off by default.
+    assert "total_return_2x_fees" not in runs[0]
+
+
+def test_sweep_fee_stress(monkeypatch) -> None:
+    _configure_sample_roots(monkeypatch)
+    client = TestClient(app)
+    response = client.post(
+        "/runs/sweep",
+        json={
+            "symbol": "BTCUSDT",
+            "start": "2025-11-01",
+            "end": "2025-11-05",
+            "tf": "5m",
+            "fees_bps": 5,
+            "slippage_model": "bps",
+            "slippage_bps": 1,
+            "execution_timing": "next_open",
+            "position_mode": "net",
+            "strategy_name": "ma_crossover",
+            "param_grid": {"fast_period": [10, 20], "slow_period": [50, 80]},
+            "fee_stress": True,
+        },
+    )
+    assert response.status_code == 200
+    runs = response.json()["data"]["runs"]
+    assert len(runs) == 4
+    for row in runs:
+        assert "total_return_2x_fees" in row
+        assert "fee_stress_delta" in row
+        # delta = base_return - stressed_return; consistent to within rounding.
+        assert abs((row["total_return"] - row["total_return_2x_fees"]) - row["fee_stress_delta"]) < 1e-3
 
 
 def test_strategy_run_schema(monkeypatch) -> None:

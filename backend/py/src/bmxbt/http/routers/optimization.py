@@ -19,6 +19,7 @@ from bmxbt.engine.optimization import (
     normalize_engine_mode,
     prepare_ma_cache,
 )
+from bmxbt.optimize import annotate_neighbor_robustness
 
 from ..contracts import (
     ApiResponse,
@@ -286,18 +287,24 @@ def run_sweep(request: SweepRequest) -> ApiResponse[SweepResponse]:
             metrics = run_data.metrics
             sharpe = float(metrics.get("sharpe", 0.0))
             pnl = float(metrics.get("total_return", 0.0))
-            runs.append(
-                {
-                    "run_id": run_id,
-                    name_a: a,
-                    name_b: b,
-                    "sharpe": sharpe,
-                    "total_return": pnl,
-                    "max_drawdown": float(metrics.get("max_drawdown", 0.0)),
-                    "profit_factor": float(metrics.get("profit_factor", 0.0)),
-                    "win_rate": float(metrics.get("win_rate", 0.0)),
-                }
-            )
+            run_row: Dict[str, object] = {
+                "run_id": run_id,
+                name_a: a,
+                name_b: b,
+                "sharpe": sharpe,
+                "total_return": pnl,
+                "max_drawdown": float(metrics.get("max_drawdown", 0.0)),
+                "profit_factor": float(metrics.get("profit_factor", 0.0)),
+                "win_rate": float(metrics.get("win_rate", 0.0)),
+            }
+            if request.fee_stress:
+                # Re-run at 2x fees to expose fee-fragile edges (AUDIT Phase 10).
+                stress_payload = {**payload, "fees_bps": request.fees_bps * 2.0}
+                stress = execute_strategy_run(StrategyRunRequest(**stress_payload))
+                stress_return = float(stress.metrics.get("total_return", 0.0))
+                run_row["total_return_2x_fees"] = stress_return
+                run_row["fee_stress_delta"] = round(pnl - stress_return, 4)
+            runs.append(run_row)
             if sharpe > best_sharpe_val:
                 best_sharpe_val = sharpe
                 best_sharpe = run_id
@@ -311,10 +318,23 @@ def run_sweep(request: SweepRequest) -> ApiResponse[SweepResponse]:
                     "metrics": metrics,
                 }
 
+    # Rank by parameter-space robustness (neighbour-median sharpe), not the raw
+    # in-sample spike, per AUDIT Phase 10.
+    annotate_neighbor_robustness(runs, [name_a, name_b], ["sharpe"])
+    most_robust: Optional[str] = None
+    best_robust_val: Optional[float] = None
+    for row in runs:
+        value = row.get("robust_sharpe")
+        if isinstance(value, (int, float)) and value == value:  # exclude NaN
+            if best_robust_val is None or value > best_robust_val:
+                best_robust_val = float(value)
+                most_robust = str(row["run_id"])
+
     payload = SweepResponse(
         runs=runs,
         best_by_sharpe=best_sharpe,
         best_by_pnl=best_pnl,
         best=best_summary,
+        most_robust=most_robust,
     )
     return ApiResponse(data=payload)

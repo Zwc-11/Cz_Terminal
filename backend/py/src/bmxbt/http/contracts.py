@@ -48,6 +48,7 @@ class SweepRequest(BaseModel):
     position_mode: str = Field(default="net")
     strategy_name: str = Field(default="ma_crossover")
     param_grid: Dict[str, List[float]] = Field(default_factory=dict)
+    fee_stress: bool = Field(default=False)
 
 
 class RunResponse(BaseModel):
@@ -81,6 +82,7 @@ class SweepResponse(BaseModel):
     best_by_sharpe: Optional[str]
     best_by_pnl: Optional[str]
     best: Optional[Dict[str, object]]
+    most_robust: Optional[str] = None
 
 
 class StrategyParseRequest(BaseModel):
