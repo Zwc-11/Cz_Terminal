@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List
+import json
 import shutil
 
 import typer
@@ -11,6 +12,7 @@ import typer.core as typer_core
 # Avoid rich help formatting to keep click/typer compatible on 3.14.
 typer_core.rich = None
 
+from bmxbt.artifacts import RunRegistry
 from bmxbt.backtest.engine import run_bar_backtest
 from bmxbt.backtest.report import merge_summary, summary_from_equity
 from bmxbt.config import load_settings
@@ -470,6 +472,45 @@ def coverage(
         typer.echo(f"Missing days: {', '.join(missing[:10])}")
         if len(missing) > 10:
             typer.echo(f"... and {len(missing) - 10} more")
+
+
+@app.command("runs-list")
+def runs_list_cmd(
+    limit: int = typer.Option(20, "--limit", help="Maximum runs to show."),
+) -> None:
+    """List persisted backtest/strategy runs from the run registry."""
+    configure_logging()
+    settings = load_settings()
+    runs = RunRegistry(settings.data_root / "runs").list_runs()
+    if not runs:
+        typer.echo("no runs found")
+        return
+    for row in runs[:limit]:
+        metrics = row.get("metrics", {})
+        typer.echo(
+            f"{row.get('run_id')}  {str(row.get('type') or '?'):9} "
+            f"{str(row.get('symbol') or '-'):10} {str(row.get('tf') or '-'):5} "
+            f"sharpe={metrics.get('sharpe', '-')} ret={metrics.get('total_return', '-')} "
+            f"created={row.get('created_at', '-')}"
+        )
+
+
+@app.command("runs-show")
+def runs_show_cmd(
+    run_id: str = typer.Argument(..., help="Run id to inspect."),
+) -> None:
+    """Show a persisted run's provenance (config + data manifest) and metrics."""
+    configure_logging()
+    settings = load_settings()
+    record = RunRegistry(settings.data_root / "runs").load(run_id)
+    if record is None:
+        raise typer.BadParameter(f"run not found: {run_id}")
+    payload = {
+        "run_id": run_id,
+        "config": record.get("config", {}),
+        "metrics": record.get("metrics", {}),
+    }
+    typer.echo(json.dumps(payload, indent=2, default=str))
 
 
 def main() -> None:
