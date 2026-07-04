@@ -46,6 +46,11 @@ def parse_datetime_range(
 
 
 def to_ms(dt: datetime) -> int:
+    # The lake stores UTC epoch-ms. A naive datetime (e.g. from a date-only string
+    # like "2025-01-01") must be interpreted as UTC, not local time; otherwise
+    # scan_lake_ts clips the first offset-hours of the requested UTC day.
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
     return int(dt.timestamp() * 1000)
 
 
