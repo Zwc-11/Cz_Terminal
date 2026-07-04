@@ -1,9 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"E:/Cz_Terminal/engine_cpp/build/cmake_install.cmake",
-		"E:/Cz_Terminal/engine_cpp/build/plugins/sample_strategy/cmake_install.cmake",
-		"E:/Cz_Terminal/engine_cpp/build/plugins/signal_schedule/cmake_install.cmake"
-	],
-	"Parallel" : false
-}

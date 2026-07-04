@@ -607,7 +607,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
         <div className="sweep-panel__header">
           <div>
             <div className="sweep-panel__title">Optimization Sweep</div>
-            <div className="sweep-panel__subtitle">Grid search driven by strategy parameters</div>
+            <div className="sweep-panel__subtitle">Grid search over the built-in MA-crossover template</div>
           </div>
           <div className="sweep-panel__header-actions">
             <span className="sweep-panel__status">{status || 'Idle'}</span>

@@ -87,3 +87,15 @@ MLtraining/**/runs/**
 !MLtraining/**/runs/.gitignore
 MLtraining/**/.pytest_cache/
 MLtraining/**/__pycache__/
+
+# Root npm stub (the real lockfile lives in frontend/)
+/package-lock.json
+
+# Dead scaffolding (removed in audit cleanup)
+/apps/
+
+# Research-paper binary payloads: keep LaTeX/CSV source, never commit outputs
+Backtesting/research/papers/**/*.pdf
+Backtesting/research/papers/**/*.png
+Backtesting/research/papers/**/*.tar
+Backtesting/research/papers/**/*.zip

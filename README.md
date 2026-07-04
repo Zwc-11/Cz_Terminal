@@ -3,8 +3,8 @@
 Bloomberg-like trading and research workspace for systematic backtesting, execution-linked journaling, and market microstructure analysis. Built to be fast, reproducible, and open-source friendly on Windows and Linux.
 
 ## Key Features
-- Strategy editor with safe, comment-based parameter detection (`# @param`) for optimization sweeps
-- Heatmap-first optimization with streamed progress, chunking, and bounded concurrency
+- Strategy editor with comment-based parameter detection (`# @param`) used to drive optimization sweeps
+- Heatmap-first optimization over the built-in **MA-crossover template** (arbitrary user-strategy sweeps are on the roadmap, not yet wired)
 - Event-driven market replay engine with L2 snapshot refresh and trade-by-trade playback
 - Trading memory architecture for exchange event capture, trade reconstruction, journaling, and review
 - Realtime risk controls in replay: pre-trade limits, dynamic reduce-only/cancel-only modes, kill switch
@@ -13,39 +13,25 @@ Bloomberg-like trading and research workspace for systematic backtesting, execut
 - Small, GitHub-friendly sample dataset with guidance for large local datasets
 - No proprietary keys required; runs entirely on local data
 
-## Screenshots
-![Terminal Overview](docs/screenshots/terminal-overview.svg)
-![Optimization Heatmap](docs/screenshots/heatmap.svg)
+## Interface Mockups
+The images below are design mockups (hand-drawn SVG), not live product screenshots. Real captures and a short demo recording are tracked on the roadmap.
 
-## Quickstart (3 commands)
+![Terminal Overview (mockup)](docs/screenshots/terminal-overview.svg)
+![Optimization Heatmap (mockup)](docs/screenshots/heatmap.svg)
+
+## Quickstart
 Open two terminals from the repo root.
 
-Terminal A (backend, PowerShell):
+Terminal A — backend (PowerShell on Windows):
 ```powershell
-# 1) make sure you're in the repo root
-cd E:\Cz_Terminal
-
-# 2) delete the broken venv
-Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
-
-# 3) create venv with Windows Python 3.11
-py -3.11 -m venv .venv
-
-# 4) activate it
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# 5) upgrade installer tools + install backend deps
-python -m pip install -U pip setuptools wheel
+python -m pip install -U pip
 python -m pip install -e backend\py[dev]
-
-# 6) verify pydantic_core loads
-python -c "import pydantic_core; print('pydantic_core OK')"
-
-# 7) run backend
 python -m uvicorn bmxbt.api:app --host 127.0.0.1 --port 8000
+```
 
-
-Terminal A (backend, bash):
+Terminal A — backend (bash on Linux/macOS):
 ```bash
 python -m venv .venv
 source .venv/bin/activate
@@ -53,20 +39,15 @@ python -m pip install -e backend/py[dev]
 python -m uvicorn bmxbt.api:app --host 127.0.0.1 --port 8000
 ```
 
-Terminal B (frontend):
+Terminal B — frontend:
 ```bash
 cd frontend && npm install && npm run dev
 ```
 
-Open http://127.0.0.1:5173
-
-If you are already in `backend/`, install with:
-```powershell
-python -m pip install -e .\py[dev]
-```
+Then open http://127.0.0.1:5173.
 
 ## Requirements
-- Python 3.11+
+- Python 3.11+ (3.12 recommended)
 - Node 18+
 - Windows or Linux
 
@@ -88,7 +69,7 @@ For large datasets, point `data_root` in `shared/config/config.yaml` to a local 
 Market replay uses `trades`/`aggTrades` + `bookDepth` snapshots from local data only.
 
 ## Strategy Writing
-The optimizer only reads `# @param` annotations. It never executes or introspects code.
+Optimization sweeps are driven by `# @param` annotations, which are parsed statically (the parameter parser never executes your code). Note that the **replay engine does execute strategy code** (`load_python_strategy` runs the strategy source), so treat strategy files as trusted local code.
 
 Example:
 ```text
@@ -106,6 +87,7 @@ Supported sweeps:
 More guidance: `docs/strategies.md`.
 
 ## Optimization
+- The optimizer currently sweeps the built-in **MA-crossover template** (`fast_period`, `slow_period`, `use_ema`, `allow_short`), regardless of the strategy open in the editor. Arbitrary-strategy sweeps are on the roadmap.
 - Heatmap is the default view and computed first
 - 3D surface is optional and computed only on demand
 - Results stream in batches to avoid UI freezes and RAM spikes
@@ -148,8 +130,9 @@ python tools/dev/repo_health_check.py
 ```
 
 ## Roadmap
+- Arbitrary user-strategy optimization sweeps (today: MA-crossover template only)
 - Add more strategy templates (momentum, mean reversion, volatility breakout)
-- Extend execution model (order book simulation stubs, partial fills)
+- Extend execution model (funding accrual, liquidation, participation-capped fills)
 - Expand benchmark suite and publish baseline results
 
 ## Contributing
