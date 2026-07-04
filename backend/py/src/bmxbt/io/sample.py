@@ -96,3 +96,14 @@ def sample_index_price_klines(day: date, rows: int = 1440, interval: str = "1m")
             "interval": [interval] * len(ts),
         }
     ).sort("ts")
+
+
+def sample_funding_rate(day: date) -> pl.DataFrame:
+    """Three funding settlements per day (00:00 / 08:00 / 16:00 UTC), matching the
+    Binance UM 8h funding cadence. Rates are small and may be negative."""
+    base = _day_start_ms(day)
+    rng = random.Random(int(base) + 21)
+    eight_h_ms = 8 * 3_600_000
+    ts = [base + i * eight_h_ms for i in range(3)]
+    rate = [round(rng.uniform(-0.0002, 0.0002), 8) for _ in range(3)]
+    return pl.DataFrame({"ts": ts, "rate": rate}).sort("ts")

@@ -12,8 +12,13 @@ import polars as pl
 from bmxbt.config import Settings
 from bmxbt.io.coverage import write_coverage
 from bmxbt.io.discover import discover_raw_files, lake_partition_path
-from bmxbt.io.sample import sample_book_depth, sample_index_price_klines, sample_trades
-from bmxbt.io.validate import validate_book_depth, validate_trades
+from bmxbt.io.sample import (
+    sample_book_depth,
+    sample_funding_rate,
+    sample_index_price_klines,
+    sample_trades,
+)
+from bmxbt.io.validate import validate_book_depth, validate_funding_rate, validate_trades
 from bmxbt.logging_utils import get_logger
 from bmxbt.utils import date_range, detect_ts_unit, hash_file
 
@@ -25,6 +30,9 @@ _TS_COLS = ["timestamp", "time", "T", "ts", "transact_time"]
 _PRICE_COLS = ["price", "p"]
 _QTY_COLS = ["qty", "quantity", "q"]
 _SIDE_COLS = ["isBuyerMaker", "is_buyer_maker"]
+
+_FUNDING_TS_COLS = ["calc_time", "fundingTime", "funding_time", "timestamp", "time", "T", "ts"]
+_FUNDING_RATE_COLS = ["last_funding_rate", "fundingRate", "funding_rate", "rate"]
 
 _KLINE_TS_COLS = ["open_time", "openTime", "t", "open_time_ms"]
 _OPEN_COLS = ["open", "o"]
@@ -175,6 +183,18 @@ def _normalize_index_price_klines(
     return df.select(exprs).sort("ts")
 
 
+def _normalize_funding_rate(df: pl.DataFrame, timestamp_unit: str) -> pl.DataFrame:
+    columns = df.columns
+    ts_col = _find_col(columns, _FUNDING_TS_COLS)
+    rate_col = _find_col(columns, _FUNDING_RATE_COLS)
+    return df.select(
+        [
+            _normalize_ts_column(df, ts_col, timestamp_unit).alias("ts"),
+            pl.col(rate_col).cast(pl.Float64).alias("rate"),
+        ]
+    ).sort("ts")
+
+
 def _parse_index_interval(zip_path: Path) -> str | None:
     match = _INDEX_INTERVAL_RE.match(zip_path.name)
     if not match:
@@ -239,6 +259,9 @@ def ingest_zip(
     elif dataset == "bookDepth":
         norm = _normalize_book_depth(df, settings.depth_levels, settings.timestamp_unit)
         validation = validate_book_depth(norm)
+    elif dataset == "fundingRate":
+        norm = _normalize_funding_rate(df, settings.timestamp_unit)
+        validation = validate_funding_rate(norm)
     elif dataset in {"indexPriceKlines", "klines"}:
         interval = _parse_index_interval(zip_path)
         norm = _normalize_index_price_klines(df, settings.timestamp_unit, interval)
@@ -330,6 +353,8 @@ def _ingest_sample(
             df = sample_trades(day)
         elif dataset == "bookDepth":
             df = sample_book_depth(day, settings.depth_levels)
+        elif dataset == "fundingRate":
+            df = sample_funding_rate(day)
         elif dataset == "indexPriceKlines":
             df = sample_index_price_klines(day)
         else:

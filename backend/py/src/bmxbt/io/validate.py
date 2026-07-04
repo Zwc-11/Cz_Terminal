@@ -91,3 +91,19 @@ def validate_book_depth(df: pl.DataFrame) -> ValidationResult:
         "monotonic": _ts_monotonic(clean),
     }
     return ValidationResult(clean=clean, quarantine=quarantine, report=report)
+
+
+def validate_funding_rate(df: pl.DataFrame) -> ValidationResult:
+    """Dedup funding settlements to one row per timestamp and return them ts-sorted.
+    Funding rates are legitimately negative, so there is no positivity check."""
+    input_rows = df.height
+    clean = df.unique(subset=["ts"], keep="first", maintain_order=True).sort("ts")
+    report: Dict[str, object] = {
+        "dataset": "fundingRate",
+        "input_rows": input_rows,
+        "output_rows": clean.height,
+        "invalid_removed": 0,
+        "duplicates_removed": input_rows - clean.height,
+        "monotonic": _ts_monotonic(clean),
+    }
+    return ValidationResult(clean=clean, quarantine=df.head(0), report=report)

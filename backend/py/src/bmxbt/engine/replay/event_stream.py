@@ -9,7 +9,7 @@ import polars as pl
 
 from bmxbt.config import Settings
 from bmxbt.engine.replay.market_state import BookLevel
-from bmxbt.engine.replay.models import SnapshotEvent, TradeEvent
+from bmxbt.engine.replay.models import SnapshotEvent, TradeEvent, FundingEvent
 from bmxbt.io.coverage import coverage_summary
 from bmxbt.io.discover import discover_raw_files, lake_partition_path
 from bmxbt.io.ingest import _normalize_book_depth, _normalize_trades, _read_zip_csv
@@ -89,6 +89,14 @@ def _iter_trade_rows(settings: Settings, symbol: str, start_ms: int, end_ms: int
     yield from _filter_rows(_iter_zip_rows(sorted(zip_paths), raw_dataset, settings), start_ms, end_ms)
 
 
+def _iter_funding_rows(settings: Settings, symbol: str, start_ms: int, end_ms: int) -> Iterator[Dict[str, object]]:
+    start_dt, end_dt = parse_datetime_range(
+        datetime_from_ms(start_ms), datetime_from_ms(end_ms)
+    )
+    paths = _partition_paths(settings.lake_root, "fundingRate", symbol, start_dt.date(), end_dt.date())
+    yield from _filter_rows(_iter_parquet_rows(paths), start_ms, end_ms)
+
+
 def _iter_snapshot_rows(settings: Settings, symbol: str, start_ms: int, end_ms: int) -> Iterator[Dict[str, object]]:
     start_dt, end_dt = parse_datetime_range(
         datetime_from_ms(start_ms), datetime_from_ms(end_ms)
@@ -119,6 +127,13 @@ def iter_trade_events(
             side=int(row["side"]),
             raw=row,
         )
+
+
+def iter_funding_events(
+    settings: Settings, symbol: str, start_ms: int, end_ms: int
+) -> Iterator[FundingEvent]:
+    for row in _iter_funding_rows(settings, symbol, start_ms, end_ms):
+        yield FundingEvent(ts=int(row["ts"]), rate=float(row["rate"]))
 
 
 def _extract_levels(row: Dict[str, object], depth_levels: int) -> Tuple[List[BookLevel], List[BookLevel]]:
