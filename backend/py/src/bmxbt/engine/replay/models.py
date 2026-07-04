@@ -107,11 +107,13 @@ class ReplayConfig:
     fill_model: FillModel = FillModel.CONSERVATIVE
     queue_alpha: float = 0.6
     latency_ms: int = 0
+    cancel_latency_ms: int = 0
     seed: int = 42
     deterministic: bool = True
     market_fill: MarketFillModel = MarketFillModel.DEPTH
     slippage_bps: float = 0.0
     on_empty_book: str = "reject"
+    participation_cap: float = 0.0
     bar_interval_ms: Optional[int] = None
     max_equity_points: int = 2000
     progress_interval_ms: int = 200

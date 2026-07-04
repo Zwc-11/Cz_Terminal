@@ -31,6 +31,7 @@ class ExecutionEngine:
         self.market = market
         self.orders: Dict[str, Order] = {}
         self.pending_orders: List[Order] = []
+        self.pending_cancels: Dict[str, int] = {}
         self._order_counter = 0
         self._rng = random.Random(config.seed)
 
@@ -64,9 +65,29 @@ class ExecutionEngine:
             return False
         if order.status in {OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED}:
             return False
-        order.status = OrderStatus.CANCELLED
-        order.last_update_ts = ts
+        cancel_latency = max(int(getattr(self.config, "cancel_latency_ms", 0)), 0)
+        if cancel_latency <= 0:
+            order.status = OrderStatus.CANCELLED
+            order.last_update_ts = ts
+            return True
+        # Latency-symmetric with placement: the cancel only takes effect after the
+        # exchange round-trip, so the resting order can still fill until then.
+        self.pending_cancels.setdefault(order_id, ts + cancel_latency)
         return True
+
+    def _apply_pending_cancels(self, ts: int) -> None:
+        if not self.pending_cancels:
+            return
+        still_pending: Dict[str, int] = {}
+        for order_id, effective_ts in self.pending_cancels.items():
+            if effective_ts > ts:
+                still_pending[order_id] = effective_ts
+                continue
+            order = self.orders.get(order_id)
+            if order and order.status in _ACTIVE_STATUSES:
+                order.status = OrderStatus.CANCELLED
+                order.last_update_ts = effective_ts
+        self.pending_cancels = still_pending
 
     def replace_order(
         self, order_id: str, qty: Optional[float], price: Optional[float], ts: int
@@ -127,6 +148,18 @@ class ExecutionEngine:
 
     def _compute_fee(self, price: float, qty: float, liquidity: str) -> float:
         return price * qty * self._fee_bps(liquidity) / 10_000.0
+
+    def _participation_capped(self, qty: float, trade_qty: float) -> float:
+        """Cap a resting-order fill to a fraction of the crossing trade's volume.
+
+        A resting order cannot realistically take more than a share of the volume
+        that trades at its price. Disabled (returns qty unchanged) when
+        participation_cap <= 0.
+        """
+        cap = getattr(self.config, "participation_cap", 0.0)
+        if cap and cap > 0:
+            return min(qty, cap * trade_qty)
+        return qty
 
     def _book_arrays(self) -> Tuple[List[float], List[float], List[float], List[float]]:
         bid_px = [level.price for level in self.market.book.bids]
@@ -274,13 +307,13 @@ class ExecutionEngine:
         queue_target = self.config.queue_alpha * order.queue_qty + order.remaining
 
         if model == FillModel.OPTIMISTIC:
-            fill_qty = min(order.remaining, trade_qty)
+            fill_qty = self._participation_capped(min(order.remaining, trade_qty), trade_qty)
             return self._apply_limit_fill(order, fill_qty, ts)
 
         if model == FillModel.CONSERVATIVE:
             if order.cum_volume < queue_target:
                 return []
-            fill_qty = order.remaining
+            fill_qty = self._participation_capped(order.remaining, trade_qty)
             return self._apply_limit_fill(order, fill_qty, ts)
 
         if model == FillModel.PROBABILISTIC:
@@ -288,7 +321,7 @@ class ExecutionEngine:
             ratio = min(order.cum_volume / denom, 1.0)
             if not self.config.deterministic and self._rng.random() > ratio:
                 return []
-            fill_qty = min(order.remaining, trade_qty * ratio)
+            fill_qty = self._participation_capped(min(order.remaining, trade_qty * ratio), trade_qty)
             if fill_qty <= 0:
                 return []
             return self._apply_limit_fill(order, fill_qty, ts)
@@ -319,6 +352,7 @@ class ExecutionEngine:
         ]
 
     def on_snapshot(self, ts: int) -> ExecutionReport:
+        self._apply_pending_cancels(ts)
         activated = self._activate_pending(ts)
         fills: List[Fill] = []
         fills.extend(self._process_marketable_limits(ts))
@@ -326,6 +360,7 @@ class ExecutionEngine:
         return ExecutionReport(fills=fills, updated_orders=activated)
 
     def on_trade(self, trade_price: float, trade_qty: float, trade_side: int, ts: int) -> ExecutionReport:
+        self._apply_pending_cancels(ts)
         activated = self._activate_pending(ts)
         fills: List[Fill] = []
         for order in activated:
