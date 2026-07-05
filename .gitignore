@@ -99,3 +99,7 @@ Backtesting/research/papers/**/*.pdf
 Backtesting/research/papers/**/*.png
 Backtesting/research/papers/**/*.tar
 Backtesting/research/papers/**/*.zip
+
+
+# Rust build artifacts (never commit compiled output)
+backend/rust/**/target/

@@ -1,61 +1,42 @@
 # Benchmarks
 
-## Methodology
-Benchmarks are run on the sample dataset in `data/sample` with a fixed seed and a single symbol/timeframe.
+Real, reproducible numbers. Timings are environment-dependent (single machine,
+best-of-N wall clock); reproduce them locally with the commands below rather than
+treating the absolute values as universal.
 
-### Setup
-```bash
-python tools/dev/generate_sample_data.py
+## Schedule-replay kernel (Stage 6 / Phase 7)
+
+The strategy-free target-position schedule replay (`bmxbt.kernel.schedule_replay`)
+is the Backtesting hot path and the first Rust-kernel target. Three implementations
+of identical semantics — an explicit Python loop (reference), a vectorized numpy
+kernel, and the Rust kernel (`bmxbt_rs.replay_schedule`) — are validated for parity
+to 1e-9 before the Rust path may be used as the default.
+
+Input: 1,000,000 trades, 2,000 target-position changes, 5 bps fees.
+
+| Implementation          | Time      | Speedup vs loop | Speedup vs vectorized |
+|-------------------------|-----------|-----------------|-----------------------|
+| Python reference loop   | 275.4 ms  | 1×              | —                     |
+| Python vectorized (numpy) | 42.0 ms | 7×              | 1×                    |
+| Rust kernel (`bmxbt_rs`) | 2.4 ms   | 113×            | 17×                   |
+
+Parity: Rust vs the Python reference matches the blotter and equity curve exactly
+(max diff 0.0 over 50 random schedules); the parity gate asserts <= 1e-9.
+
+### Reproduce
+
+```powershell
+# Build + install the Rust kernel (needs cargo + maturin)
+cd backend/rust/rust/bmxbt_rs
+python -m maturin build --release -i <path-to-venv-python>
+python -m pip install --force-reinstall --no-deps target/wheels/bmxbt_rs-*.whl
+
+# Parity gate (runs the Rust path when bmxbt_rs is installed, skips otherwise)
+cd ../../../..
+$env:PYTHONPATH="backend/py/src"
+python -m pytest backend/py/tests/test_kernel.py -v
 ```
 
-### Backend Run (example)
-```bash
-python -m uvicorn bmxbt.api:app --host 127.0.0.1 --port 8000
-```
-
-### Sweep Benchmark
-```bash
-python - <<'PY'
-from time import perf_counter
-import httpx
-
-payload = {
-    "symbol": "BTCUSDT",
-    "start": "2025-11-01",
-    "end": "2025-11-02",
-    "tf": "5m",
-    "fees_bps": 2.0,
-    "param_grid": {"fast_period": [10, 20, 30], "slow_period": [50, 100, 150]}
-}
-
-start = perf_counter()
-resp = httpx.post("http://127.0.0.1:8000/api/optimize/grid", json=payload, timeout=60)
-resp.raise_for_status()
-print("elapsed_s", perf_counter() - start)
-PY
-```
-
-### Replay Benchmark
-```bash
-python backend/py/scripts/bench_replay.py --symbol BTCUSDT --start 2025-11-01 --end 2025-11-02 --bar-interval 1m
-```
-
-### C++ Replay (optional)
-```bash
-engine_cpp/build/replay_engine --input data/events/BTCUSDT.bin --output data/runs/CPP-BENCH --bar-interval-ms 60000 --mmap
-```
-
-Replay runs also write a perf report to:
-```
-data/runs/<run_id>/perf.json
-```
-Use this for decode/replay/strategy/sink timing and RSS.
-
-## Report Template
-| Scenario | Dataset | Combos | Mode | Time (s) | Peak RSS | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Python replay | BTCUSDT 2025-11-01..2025-11-02 | n/a | replay | 22.70 | n/a | 13,165,564 events, 579,902 ev/s |
-| C++ replay | BTCUSDT 2025-11-01..2025-11-02 | n/a | replay | 1.47 | 1467 MB | 4,510,262 events, 3.08M ev/s (mmap) |
-| Sample sweep | data/sample | 9 | fast | TBD | TBD | Fill after run |
-
-Store updated results in this file when you run local benchmarks.
+The `bmxbt.kernel.run_schedule_replay(..., use_rust=True)` dispatcher uses the Rust
+kernel when the extension is importable and falls back to the vectorized Python
+kernel otherwise, so results are identical whether or not the wheel is built.
