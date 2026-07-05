@@ -255,3 +255,51 @@ class RunRegistry:
             )
         summaries.sort(key=lambda row: row.get("created_at") or "", reverse=True)
         return summaries
+
+
+
+def _flatten_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    """One-level dotted flatten of a run config, dropping volatile identity fields
+    (created_at, run_id) that always differ and carry no comparison signal."""
+    flat: Dict[str, Any] = {}
+    for key, value in (config or {}).items():
+        if key in ("created_at", "run_id"):
+            continue
+        if isinstance(value, dict):
+            for sub_key, sub_value in value.items():
+                flat[f"{key}.{sub_key}"] = sub_value
+        else:
+            flat[key] = value
+    return flat
+
+
+def diff_runs(base: Dict[str, Any], other: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare two loaded run records: config keys whose values differ, plus a
+    per-metric delta (other - base) where both metrics are numeric."""
+    base_cfg = _flatten_config(base.get("config", {}))
+    other_cfg = _flatten_config(other.get("config", {}))
+    config_diff: List[Dict[str, Any]] = []
+    for key in sorted(set(base_cfg) | set(other_cfg)):
+        base_value = base_cfg.get(key)
+        other_value = other_cfg.get(key)
+        if base_value != other_value:
+            config_diff.append({"key": key, "base": base_value, "other": other_value})
+
+    base_metrics = base.get("metrics", {}) or {}
+    other_metrics = other.get("metrics", {}) or {}
+    metric_diff: List[Dict[str, Any]] = []
+    for key in sorted(set(base_metrics) | set(other_metrics)):
+        base_value = base_metrics.get(key)
+        other_value = other_metrics.get(key)
+        delta = None
+        if (
+            isinstance(base_value, (int, float))
+            and isinstance(other_value, (int, float))
+            and not isinstance(base_value, bool)
+            and not isinstance(other_value, bool)
+        ):
+            delta = other_value - base_value
+        metric_diff.append(
+            {"metric": key, "base": base_value, "other": other_value, "delta": delta}
+        )
+    return {"config_diff": config_diff, "metric_diff": metric_diff}

@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException, WebSocket
 
 from bmxbt.api_helpers import load_market_bars
-from bmxbt.artifacts import compute_run_id, data_manifest_from_bars
+from bmxbt.artifacts import compute_run_id, data_manifest_from_bars, diff_runs
 from bmxbt.backtest.engine import TradeFill, execute_orders
 from bmxbt.config import load_settings
 from bmxbt.engine.metrics import compute_metrics
@@ -32,6 +32,7 @@ from ..contracts import (
     PositionsData,
     RunListData,
     RunDetailData,
+    RunDiffData,
     RunRequest,
     RunResponse,
     RunStatusData,
@@ -150,6 +151,25 @@ def create_run(request: RunRequest) -> ApiResponse[RunResponse]:
 def list_runs() -> ApiResponse[RunListData]:
     summaries = list_persisted_runs()
     return ApiResponse(data=RunListData(runs=[RunSummary(**row) for row in summaries]))
+
+
+@router.get("/runs/diff", response_model=ApiResponse[RunDiffData])
+def run_diff(base: str, other: str) -> ApiResponse[RunDiffData]:
+    # Declared before /runs/{run_id} so "diff" is not treated as a run id.
+    registry = get_registry()
+    base_record = registry.load(base)
+    other_record = registry.load(other)
+    if base_record is None or other_record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    result = diff_runs(base_record, other_record)
+    return ApiResponse(
+        data=RunDiffData(
+            base=base,
+            other=other,
+            config_diff=result["config_diff"],
+            metric_diff=result["metric_diff"],
+        )
+    )
 
 
 @router.get("/runs/{run_id}/metrics", response_model=ApiResponse[Dict[str, Any]])

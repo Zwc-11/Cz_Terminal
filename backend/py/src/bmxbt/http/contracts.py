@@ -77,6 +77,13 @@ class RunDetailData(BaseModel):
     metrics: Dict[str, Any] = Field(default_factory=dict)
 
 
+class RunDiffData(BaseModel):
+    base: str
+    other: str
+    config_diff: List[Dict[str, Any]] = Field(default_factory=list)
+    metric_diff: List[Dict[str, Any]] = Field(default_factory=list)
+
+
 class SweepResponse(BaseModel):
     runs: List[Dict[str, object]]
     best_by_sharpe: Optional[str]

@@ -238,3 +238,59 @@ def test_strategy_run_survives_restart(monkeypatch, tmp_path: Path) -> None:
     listed = client.get("/runs").json()["data"]["runs"]
     assert any(row["run_id"] == run_id and row["type"] == "strategy" for row in listed)
     assert client.get(f"/runs/{run_id}/signals").status_code == 200
+
+
+
+def test_diff_runs_helper() -> None:
+    from bmxbt.artifacts import diff_runs
+
+    base = {
+        "config": {
+            "kind": "backtest",
+            "created_at": "2026-01-01T00:00:00",
+            "params": {"fees_bps": 2.0},
+            "data": {"symbol": "BTCUSDT"},
+        },
+        "metrics": {"sharpe": 1.0, "total_return": 5.0},
+    }
+    other = {
+        "config": {
+            "kind": "backtest",
+            "created_at": "2026-02-01T00:00:00",
+            "params": {"fees_bps": 10.0},
+            "data": {"symbol": "BTCUSDT"},
+        },
+        "metrics": {"sharpe": 0.8, "total_return": 3.0},
+    }
+    result = diff_runs(base, other)
+    keys = {row["key"] for row in result["config_diff"]}
+    assert "params.fees_bps" in keys
+    assert "created_at" not in keys  # volatile identity field, excluded
+    assert "data.symbol" not in keys  # identical -> not a diff
+    metrics = {row["metric"]: row for row in result["metric_diff"]}
+    assert metrics["sharpe"]["delta"] == pytest.approx(-0.2)
+    assert metrics["total_return"]["delta"] == pytest.approx(-2.0)
+
+
+def test_run_diff_endpoint(monkeypatch, tmp_path: Path) -> None:
+    _configure(monkeypatch, tmp_path)
+    client = TestClient(app)
+    id_a = client.post("/runs", json={**_RUN_BODY, "fees_bps": 2}).json()["data"]["run_id"]
+    id_b = client.post("/runs", json={**_RUN_BODY, "fees_bps": 10}).json()["data"]["run_id"]
+    assert id_a != id_b  # different fees => different content hash
+    RUNS.clear()
+
+    resp = client.get(f"/runs/diff?base={id_a}&other={id_b}")
+    assert resp.status_code == 200  # "diff" is not treated as a run id
+    data = resp.json()["data"]
+    assert data["base"] == id_a and data["other"] == id_b
+    keys = {row["key"] for row in data["config_diff"]}
+    assert "params.fees_bps" in keys
+    assert isinstance(data["metric_diff"], list) and data["metric_diff"]
+
+
+def test_run_diff_missing_returns_404(monkeypatch, tmp_path: Path) -> None:
+    _configure(monkeypatch, tmp_path)
+    client = TestClient(app)
+    id_a = client.post("/runs", json=_RUN_BODY).json()["data"]["run_id"]
+    assert client.get(f"/runs/diff?base={id_a}&other=nope").status_code == 404
