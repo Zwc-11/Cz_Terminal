@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from bmxbt.api_helpers import load_market_bars
 from bmxbt.config import load_settings
 from bmxbt.engine.optimization import METRIC_DIRECTIONS
+from bmxbt.optimize import annotate_neighbor_robustness
 from bmxbt.engine.replay import (
     MarketReplayEngine,
     ReplayConfig,
@@ -272,12 +273,32 @@ def replay_sweep_impl(request: ReplaySweepRequest) -> StreamingResponse:
         except Exception:
             pass
 
+        # Rank by parameter-space robustness (neighbour-median), not the in-sample
+        # spike (AUDIT Phase 10). Error rows lack param columns, so exclude them.
+        valid_rows = [row for row in all_rows if "error" not in row]
+        annotate_neighbor_robustness(valid_rows, param_names, [metric_key])
+        robust_key = f"robust_{metric_key}"
+        most_robust: Optional[Dict[str, Any]] = None
+        best_robust: Optional[float] = None
+        for row in valid_rows:
+            value = row.get(robust_key)
+            if isinstance(value, (int, float)) and value == value:  # exclude NaN
+                if best_robust is None:
+                    best_robust = float(value)
+                    most_robust = row
+                    continue
+                better = (value > best_robust) if direction != "min" else (value < best_robust)
+                if better:
+                    best_robust = float(value)
+                    most_robust = row
+
         yield json.dumps(
             {
                 "version": API_VERSION,
                 "type": "complete",
                 "run_id": sweep_id,
                 "best": best_row,
+                "most_robust": most_robust,
                 "completed": completed,
                 "total": total,
             },

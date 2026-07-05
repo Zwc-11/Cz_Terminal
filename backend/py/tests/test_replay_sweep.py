@@ -62,3 +62,10 @@ def test_sweep_run_executes_user_strategy(monkeypatch) -> None:
     assert sorted(row["threshold"] for row in swept) == [35000, 35200]
     for row in swept:
         assert "sharpe" in row  # metrics produced by the user strategy run
+
+    # The sweep reports parameter-space robustness, not just the in-sample best.
+    complete = next(line for line in lines if line["type"] == "complete")
+    assert "most_robust" in complete
+    if complete["most_robust"] is not None:
+        assert "threshold" in complete["most_robust"]
+        assert "robust_sharpe" in complete["most_robust"]

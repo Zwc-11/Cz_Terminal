@@ -198,6 +198,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
   const [engineMode, setEngineMode] = useState('fast')
   const [results, setResults] = useState([])
   const [best, setBest] = useState(null)
+  const [mostRobust, setMostRobust] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [status, setStatus] = useState('')
   const [progressState, setProgressState] = useState({
@@ -313,6 +314,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
 
   useEffect(() => {
     setBest(null)
+    setMostRobust(null)
   }, [metricKey])
 
   useEffect(() => {
@@ -424,6 +426,7 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
       setIsLoading(true)
       setStatus(`Running ${totalCombos} combinations...`)
       setBest(null)
+      setMostRobust(null)
       setResults([])
       pendingRunsRef.current = []
       setProgressState({
@@ -554,6 +557,9 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
                 flushPendingRuns()
                 if (payload.best) {
                   setBest(payload.best)
+                }
+                if (payload.most_robust) {
+                  setMostRobust(payload.most_robust)
                 }
                 setStatus(`Completed (${payload.completed || 0} runs)`)
                 setProgressState((prev) => ({
@@ -713,6 +719,20 @@ export default function SweepPanel({ config, onSelectRun, fullWidth = false, mod
             <div>
               <span>Metric:</span>
               <strong>{bestRow ? formatMetricValue(bestRow[metricKey]) : '--'}</strong>
+            </div>
+            <div title="Neighbour-median across the parameter grid: favours stable regions over in-sample spikes">
+              <span>Most robust:</span>
+              <strong>
+                {mostRobust && axisA && axisB
+                  ? `${axisA}=${mostRobust[axisA]} | ${axisB}=${mostRobust[axisB]}`
+                  : '--'}
+              </strong>
+            </div>
+            <div>
+              <span>Robust {metricMeta?.label || metricKey}:</span>
+              <strong>
+                {mostRobust ? formatMetricValue(mostRobust[`robust_${metricKey}`]) : '--'}
+              </strong>
             </div>
           </div>
         </div>
