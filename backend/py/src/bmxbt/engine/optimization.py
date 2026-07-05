@@ -8,9 +8,10 @@ result as an MA-crossover template sweep.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 import itertools
+import math
 import os
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -18,6 +19,10 @@ from bmxbt.backtest.metrics import annualized_sharpe_from_returns
 from bmxbt.backtest.strategies import calculate_ema, calculate_sma, compute_strategy_metrics
 
 MAX_SWEEP_VALUES = 10000
+
+# Below this many combos, run serially: process startup + IPC dominate for tiny
+# grids (AUDIT.md Phase 6), and serial keeps ordering deterministic for free.
+_PARALLEL_MIN_COMBOS = 256
 
 METRIC_DIRECTIONS = {
     "sharpe": "max",
@@ -312,6 +317,47 @@ def _combo_metrics(
     )
 
 
+_WORKER_CTX: Dict[str, Any] = {}
+
+
+def _init_grid_worker(
+    param_names: List[str],
+    timestamps: List[int],
+    closes: List[float],
+    ma_cache: Optional[Dict[str, Dict[int, List[Optional[float]]]]],
+    engine_mode: str,
+    fees_bps: float,
+) -> None:
+    # Runs once per worker process: the read-only arrays/cache are pickled a single
+    # time here (not per combo), so per-task IPC stays cheap (AUDIT.md Phase 6).
+    _WORKER_CTX.clear()
+    _WORKER_CTX.update(
+        param_names=param_names,
+        timestamps=timestamps,
+        closes=closes,
+        ma_cache=ma_cache,
+        engine_mode=engine_mode,
+        fees_bps=fees_bps,
+    )
+
+
+def _run_combo_batch(indexed_combos: List[Tuple[int, Tuple[Any, ...]]]) -> List[Dict[str, Any]]:
+    ctx = _WORKER_CTX
+    rows: List[Dict[str, Any]] = []
+    for idx, combo in indexed_combos:
+        metrics = _combo_metrics(
+            ctx["param_names"],
+            combo,
+            ctx["timestamps"],
+            ctx["closes"],
+            ctx["ma_cache"],
+            ctx["engine_mode"],
+            ctx["fees_bps"],
+        )
+        rows.append(_build_combo_row(f"COMBO-{idx + 1}", ctx["param_names"], combo, metrics))
+    return rows
+
+
 def iter_grid_rows(
     param_names: List[str],
     param_values: List[List[Any]],
@@ -325,29 +371,30 @@ def iter_grid_rows(
     if max_workers is None:
         max_workers = max(1, (os.cpu_count() or 2) - 1)
 
-    def _run_combo(idx: int, combo: Tuple[Any, ...]) -> Dict[str, Any]:
-        metrics = _combo_metrics(
-            param_names,
-            combo,
-            timestamps,
-            closes,
-            ma_cache,
-            engine_mode,
-            fees_bps,
-        )
-        return _build_combo_row(f"COMBO-{idx + 1}", param_names, combo, metrics)
+    combos: List[Tuple[int, Tuple[Any, ...]]] = list(enumerate(itertools.product(*param_values)))
+    total = len(combos)
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        batch = []
-        for idx, combo in enumerate(itertools.product(*param_values)):
-            batch.append(executor.submit(_run_combo, idx, combo))
-            if len(batch) >= max_workers * 4:
-                for future in as_completed(batch):
-                    yield future.result()
-                batch = []
-        if batch:
-            for future in as_completed(batch):
-                yield future.result()
+    # Serial for small grids or a single worker: deterministic and overhead-free.
+    if total < _PARALLEL_MIN_COMBOS or max_workers <= 1:
+        for idx, combo in combos:
+            metrics = _combo_metrics(
+                param_names, combo, timestamps, closes, ma_cache, engine_mode, fees_bps
+            )
+            yield _build_combo_row(f"COMBO-{idx + 1}", param_names, combo, metrics)
+        return
+
+    # CPU-bound work: real parallelism needs processes (threads are GIL-bound).
+    # Batch combos so IPC is amortized; executor.map preserves order -> deterministic.
+    chunk_size = max(100, math.ceil(total / (max_workers * 4)))
+    chunks = [combos[i : i + chunk_size] for i in range(0, total, chunk_size)]
+    with ProcessPoolExecutor(
+        max_workers=max_workers,
+        initializer=_init_grid_worker,
+        initargs=(param_names, timestamps, closes, ma_cache, engine_mode, fees_bps),
+    ) as executor:
+        for rows in executor.map(_run_combo_batch, chunks):
+            for row in rows:
+                yield row
 
 
 def iter_grid_batches(
