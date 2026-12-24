@@ -1,8 +1,42 @@
 # Backtesting Model
 
 ## Execution Timing
-- `next_open` (default): signal at bar close, fill at next bar open.
-- `same_close`: signal and fill on the same bar close.
+- `next_open` (default): signal at bar close, fill at the open of the next bar.
+- `same_close`: signal and fill on the same bar close. That price can no longer be had once it is
+  known, so this is for comparison only.
+
+## No future
+A bar is stamped with the time it opens, but its close, high and low are known only when it is over.
+Three rules follow, and the code refuses to run without them:
+
+1. **Every decision carries the moment it was made**, the close of its bar.
+   `Backtesting/common/schedule.py::decided_changes` is the one place that stamps target positions;
+   the Python replay, the trade replay, the bar replay and the C++ plugin all read that stamp.
+2. **Nothing trades before its stamp.** Market orders woken by a trade pay the worse of the last book
+   and that trade. A cancel or a change of price takes as long as an order.
+3. **The future is changed and the past must not move.** `bmxbt.research.future_blind` runs the same
+   code on data that is cut off after a moment, then on data that is nonsense after it. A decision
+   before that moment that changes raises `FutureUsed`. `run_bar_backtest` does this for every
+   strategy it is given; `Backtesting/tests/test_future_blind.py` does it for every signal builder.
+
+### Results from before 24 December 2026
+These had a view of the future and have to be run again before anyone relies on them:
+
+| Run | What it knew |
+|---|---|
+| `run_paper_event_fill_reduced`, pairs | decided on the close of a 5-minute bar, bought at its first trade |
+| `run_paper_event_fill_reduced` and `run_exact_paper_native_backtests`, momentum | sized each week with that week's own return |
+| `run_quality_trade_full_dataset`, walk-forward | the trend of the whole day, and how often a setting would trade that day |
+| all quality runs | the median price impact of the whole history |
+| `jump_style_alpha` with depth | trades up to 5 seconds after each snapshot |
+| `nn_trading` | training labels up to 12 bars into the test period |
+| every run with a notional size | the median or 95th percentile price of the whole period, as size |
+| moving averages in the UI and the optimizer | filled at the close that gave the signal |
+
+Cached bars built before that date can start a day with a price from later that day. Rebuild them with
+`overwrite`. In-sample modes, the best grid of `run_dynamic_grid`, the best variant of the momentum
+run and the tuned windows of `run_paper_strategies.py` are picked after seeing the results: they
+describe the past and are not a forecast.
 
 ## Slippage and Fees
 - Slippage is modeled as either depth-based or a simple bps adjustment.

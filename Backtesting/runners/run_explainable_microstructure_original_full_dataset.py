@@ -17,12 +17,15 @@ BACKTESTING_ROOT = THIS_DIR.parent
 if str(BACKTESTING_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKTESTING_ROOT))
 
+from common.schedule import fast_bar_replay
 from strategies.explainable_microstructure.build_signals import (
     FEATURE_COLS,
     _choose_threshold,
     _load_second_dataset,
     _optimize_catboost,
     _tf_to_ms,
+    _training_rows,
+    bar_changes,
 )
 
 REPO_ROOT = BACKTESTING_ROOT.parent
@@ -58,18 +61,6 @@ def _discover_days(symbol: str) -> List[str]:
     if not days:
         raise FileNotFoundError(f"No date partitions found for {symbol}")
     return days
-
-
-def _load_reference_price(symbol: str, start_day: str, end_day: str) -> float:
-    settings = load_settings()
-    bars, _ = load_market_bars(settings.cache_root, settings.lake_root, symbol, "1m", start_day, end_day)
-    if bars.is_empty():
-        raise FileNotFoundError(f"No 1m bars found for {symbol} {start_day}->{end_day}")
-    close = np.asarray(bars.get_column("close").to_numpy(), dtype=float)
-    close = close[np.isfinite(close) & (close > 0.0)]
-    if close.size == 0:
-        return 1.0
-    return float(np.median(close))
 
 
 def _day_bounds_ms(day: str) -> Tuple[int, int]:
@@ -137,29 +128,16 @@ def _fast_bar_backtest(
     if bars.is_empty():
         raise FileNotFoundError(f"No bars found for {symbol} {bar_interval} {start_day}->{end_day}")
     bar_ts = np.asarray(bars.get_column("ts").to_numpy(), dtype=np.int64)
+    open_px = np.asarray(bars.get_column("open").to_numpy(), dtype=float)
     close = np.asarray(bars.get_column("close").to_numpy(), dtype=float)
     if bar_ts.size < 2:
         raise ValueError("Not enough bars for fast backtest")
 
-    ordered_changes = sorted(([int(item[0]), float(item[1])] for item in signal_changes if len(item) == 2), key=lambda item: int(item[0]))
-    position = np.zeros(bar_ts.size, dtype=float)
-    change_idx = 0
-    current_target = 0.0
-    for idx, ts in enumerate(bar_ts):
-        while change_idx < len(ordered_changes) and int(ordered_changes[change_idx][0]) <= int(ts):
-            current_target = float(ordered_changes[change_idx][1])
-            change_idx += 1
-        position[idx] = current_target
-
-    prev_position = np.roll(position, 1)
-    prev_position[0] = 0.0
-    delta_qty = position - prev_position
-    cost_rate = (float(fees_bps) + float(slippage_bps)) / 10_000.0
-    execution_cost = np.abs(delta_qty) * close * cost_rate
-
-    price_diff = np.diff(close, prepend=close[0])
-    pnl = prev_position * price_diff - execution_cost
-    equity = 100_000.0 + np.cumsum(pnl)
+    account = fast_bar_replay(
+        bar_ts, open_px, close, signal_changes, cost_rate=(float(fees_bps) + float(slippage_bps)) / 10_000.0
+    )
+    position, delta_qty = account["position"], account["delta_qty"]
+    execution_cost, pnl, equity = account["execution_cost"], account["pnl"], account["equity"]
     bar_returns = np.where(np.roll(equity, 1) > 0.0, pnl / np.roll(equity, 1), 0.0)
     bar_returns[0] = 0.0
 
@@ -180,7 +158,7 @@ def _fast_bar_backtest(
                 "ts": int(bar_ts[idx]),
                 "delta_qty": float(delta),
                 "position_qty": float(position[idx]),
-                "price": float(close[idx]),
+                "price": float(open_px[idx]),
                 "cost": float(execution_cost[idx]),
             }
         )
@@ -209,14 +187,14 @@ def _fast_bar_backtest(
     return output, output_path
 
 
-def _summary_row(symbol: str, bar_interval: str, qty: float, result: Dict[str, Any], result_path: Path, details_path: Path) -> Dict[str, Any]:
+def _summary_row(symbol: str, bar_interval: str, notional_usd: float, result: Dict[str, Any], result_path: Path, details_path: Path) -> Dict[str, Any]:
     metrics = result.get("metrics", {})
     trades = result.get("trades", [])
     return {
         "strategy": "explainable_microstructure_original",
         "symbol": symbol,
         "bar_interval": bar_interval,
-        "qty": float(qty),
+        "notional_usd": float(notional_usd),
         "total_return": float(metrics.get("total_return", 0.0)),
         "sharpe": float(metrics.get("sharpe", 0.0)),
         "max_drawdown": float(metrics.get("max_drawdown", 0.0)),
@@ -253,7 +231,7 @@ def _build_chunk_signals(
     train_end: str,
     test_start: str,
     test_end: str,
-    qty: float,
+    notional_usd: float,
     bar_intervals: Sequence[str],
     bar_signal_threshold: float,
     min_hold_bars: int,
@@ -266,7 +244,7 @@ def _build_chunk_signals(
     test_start_ms, _ = _day_bounds_ms(test_start)
     _, test_end_ms = _day_bounds_ms(test_end)
 
-    train_df = all_df.filter((pl.col("sec_ts") >= train_start_ms) & (pl.col("sec_ts") <= train_end_ms))
+    train_df = _training_rows(all_df, train_start_ms, train_end_ms, test_start_ms)
     test_df = all_df.filter((pl.col("sec_ts") >= test_start_ms) & (pl.col("sec_ts") <= test_end_ms))
 
     if train_df.height < 5000 or test_df.height < 1000:
@@ -289,7 +267,6 @@ def _build_chunk_signals(
     pred_test = model.predict(X_test)
     theta = _choose_threshold(pred_train, y_train)
     sec_sig = np.where(pred_test > theta, 1.0, np.where(pred_test < -theta, -1.0, 0.0))
-    test_ts = np.asarray(test_df.get_column("sec_ts").to_numpy(), dtype=np.int64)
 
     shared_metadata = {
         "paper": "arXiv:2602.00776",
@@ -309,55 +286,26 @@ def _build_chunk_signals(
 
     changes_by_tf: Dict[str, List[List[float]]] = {}
     metadata_by_tf: Dict[str, Dict[str, Any]] = {}
-    sec_sig_float = sec_sig.astype(float)
     for raw_tf in bar_intervals:
         bar_interval = str(raw_tf).strip().lower()
         tf_ms = _tf_to_ms(bar_interval)
-        bar_ts = (test_ts // tf_ms) * tf_ms
-        agg = (
-            pl.DataFrame(
-                {
-                    "bar_ts": bar_ts,
-                    "sec_sig": sec_sig_float,
-                }
-            )
-            .group_by("bar_ts")
-            .agg(pl.col("sec_sig").mean().alias("bar_sig_mean"))
-            .sort("bar_ts")
+        changes, n_bars = bar_changes(
+            test_df,
+            sec_sig,
+            tf_ms=tf_ms,
+            bar_signal_threshold=bar_signal_threshold,
+            min_hold_bars=min_hold_bars,
+            direction=1.0,
+            qty=None,
+            notional_usd=notional_usd,
+            flat_at=test_end_ms + 1 - tf_ms,
         )
-        agg_ts = np.asarray(agg.get_column("bar_ts").to_numpy(), dtype=np.int64)
-        agg_sig = np.asarray(agg.get_column("bar_sig_mean").to_numpy(), dtype=float)
-        bar_sig = np.where(
-            agg_sig > bar_signal_threshold,
-            1.0,
-            np.where(agg_sig < -bar_signal_threshold, -1.0, 0.0),
-        )
-        raw_targets = bar_sig * float(qty)
-
-        smoothed_targets = np.zeros_like(raw_targets)
-        last_target = 0.0
-        last_change_i = -10**9
-        hold = max(int(min_hold_bars), 1)
-        for idx, target in enumerate(raw_targets):
-            if target != last_target and (idx - last_change_i) >= hold:
-                last_target = float(target)
-                last_change_i = idx
-            smoothed_targets[idx] = last_target
-
-        changes: List[List[float]] = []
-        applied_last = 0.0
-        for ts, target in zip(agg_ts, smoothed_targets):
-            if float(target) != float(applied_last):
-                changes.append([int(ts), float(target)])
-                applied_last = float(target)
-        if agg_ts.size > 0 and float(applied_last) != 0.0:
-            changes.append([int(agg_ts[-1]), 0.0])
 
         changes_by_tf[bar_interval] = changes
         metadata_by_tf[bar_interval] = {
             **shared_metadata,
             "signal_tf": bar_interval,
-            "test_bar_rows": int(agg_ts.size),
+            "test_bar_rows": int(n_bars),
             "signal_changes": int(len(changes)),
         }
 
@@ -381,8 +329,6 @@ def _run_symbol(
     optuna_trials: int,
 ) -> List[Dict[str, Any]]:
     normalized_bar_intervals = [str(item).strip().lower() for item in bar_intervals]
-    ref_price = _load_reference_price(symbol, days[0], days[-1])
-    qty = float(base_notional_usd / max(ref_price, 1e-9))
     chunks = _chunk_ranges(days, lookback_days=lookback_days, retrain_days=retrain_days, min_train_days=min_train_days)
 
     combined_changes: Dict[str, List[List[float]]] = {bar_interval: [] for bar_interval in normalized_bar_intervals}
@@ -395,7 +341,7 @@ def _run_symbol(
             train_end=train_end,
             test_start=test_start,
             test_end=test_end,
-            qty=qty,
+            notional_usd=float(base_notional_usd),
             bar_intervals=normalized_bar_intervals,
             bar_signal_threshold=bar_signal_threshold,
             min_hold_bars=min_hold_bars,
@@ -410,10 +356,7 @@ def _run_symbol(
             model_path = artifacts_dir / f"catboost_model_chunk_{chunk_idx:02d}.cbm"
             model.save_model(str(model_path))
 
-            changes = list(chunk_changes[bar_interval])
-            if chunk_idx < len(chunks) - 1 and changes and float(changes[-1][1]) == 0.0:
-                changes = changes[:-1]
-            combined_changes[bar_interval].extend(changes)
+            combined_changes[bar_interval].extend(chunk_changes[bar_interval])
             chunk_metadata[bar_interval].append(chunk_meta[bar_interval])
 
     rows: List[Dict[str, Any]] = []
@@ -436,8 +379,6 @@ def _run_symbol(
             "strategy": "explainable_microstructure_original",
             "symbol": symbol,
             "bar_interval": bar_interval,
-            "reference_price": float(ref_price),
-            "qty": float(qty),
             "base_notional_usd": float(base_notional_usd),
             "fees_bps": float(fees_bps),
             "slippage_bps": float(slippage_bps),
@@ -453,7 +394,7 @@ def _run_symbol(
         }
         details_path = combo_dir / "explainable_microstructure_original_details.json"
         details_path.write_text(json.dumps(details, indent=2), encoding="utf-8")
-        row = _summary_row(symbol, bar_interval, qty, result, result_path, details_path)
+        row = _summary_row(symbol, bar_interval, float(base_notional_usd), result, result_path, details_path)
         row["window_start"] = f"{replay_start}T00:00:00+00:00"
         row["window_end"] = f"{replay_end}T23:59:59+00:00"
         rows.append(row)

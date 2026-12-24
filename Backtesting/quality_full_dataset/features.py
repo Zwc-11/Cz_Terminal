@@ -181,15 +181,19 @@ def _build_entry_context(feat: pd.DataFrame) -> Dict[str, np.ndarray]:
         "trend_persistence_96",
     ]
     ctx = {c: feat[c].to_numpy(dtype=float) for c in cols}
-    amihud_med = float(np.nanmedian(np.abs(ctx["amihud"])))
-    if amihud_med <= 0:
-        amihud_med = 1e-12
-    ctx["amihud_scaled"] = np.abs(ctx["amihud"]) / amihud_med
+    # Against the usual value so far. The median of the whole history would know the future.
+    ctx["amihud_scaled"] = np.abs(ctx["amihud"]) / _median_so_far(np.abs(ctx["amihud"]))
     ctx["tox_proxy"] = np.abs(ctx["ret_1"]) * (1.0 + np.maximum(ctx["volume_z"], 0.0))
     ctx["jump_proxy"] = np.abs(ctx["ret_1"]) * 1000.0
     ctx["flow_impulse"] = 0.70 * ctx["volume_z"] + 0.30 * ctx["volmom"]
     ctx["trend_combo"] = 0.58 * ctx["trend_strength"] + 0.42 * ctx["trend_long"]
     return ctx
+
+
+def _median_so_far(x: np.ndarray, floor: float = 1e-12) -> np.ndarray:
+    """For each row the median of this row and all earlier ones, never below ``floor``."""
+    seen = pd.Series(np.asarray(x, dtype=float)).expanding(min_periods=1).median()
+    return np.maximum(seen.fillna(floor).to_numpy(dtype=float), floor)
 
 
 def _slice_entry_context(ctx: Dict[str, np.ndarray] | None, mask: np.ndarray) -> Dict[str, np.ndarray] | None:

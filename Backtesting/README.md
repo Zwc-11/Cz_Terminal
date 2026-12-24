@@ -2,6 +2,10 @@
 
 This folder contains three research-inspired strategy implementations wired into the existing `bmxbt` trade-by-trade replay engine.
 
+No strategy here can see the future: see "No future" in `docs/backtesting-model.md` for the rules,
+and for the older results that broke them. The proof runs with
+`python -m pytest Backtesting/tests`.
+
 ## Layout
 - `runners/`: executable backtest runners
 - `analysis/`: plotting and analysis scripts
@@ -25,6 +29,9 @@ From repository root:
 ```powershell
 E:\Cz_Terminal\.venv\Scripts\python.exe Backtesting/runners/run_paper_strategies.py
 ```
+
+This runner searches windows and settings until each strategy has a positive Sharpe ratio, so its
+numbers are the best of many tries on the same data. Do not read them as a forecast.
 
 Outputs:
 - `Backtesting/results/latest_summary.json`

@@ -574,7 +574,8 @@ static std::optional<Fill> fill_market_order(
     OrderState& order,
     MarketFill fill_model,
     float fees_bps,
-    float slippage_bps
+    float slippage_bps,
+    float trade_price = 0.0f
 ) {
     if (order.remaining() <= 0.0f) return std::nullopt;
     float qty = order.remaining();
@@ -608,6 +609,11 @@ static std::optional<Fill> fill_market_order(
         fill_price = market.last_price;
     }
     if (fill_price <= 0.0f) return std::nullopt;
+
+    // Woken by a trade, the order meets a book that may be older than that trade: take the worse.
+    if (trade_price > 0.0f) {
+        fill_price = order.side > 0 ? std::max(fill_price, trade_price) : std::min(fill_price, trade_price);
+    }
 
     if (slippage_bps > 0.0f) {
         float slip = slippage_bps / 10000.0f;
@@ -964,7 +970,7 @@ int main(int argc, char** argv) {
             activate_pending(rec->ts);
             for (auto& order : orders) {
                 if (order.status == OrderStatus::Open && order.type == OrderType::Market && order.remaining() > 0.0f) {
-                    auto fill = fill_market_order(market, order, market_fill, cfg.fees_bps, cfg.slippage_bps);
+                    auto fill = fill_market_order(market, order, market_fill, cfg.fees_bps, cfg.slippage_bps, rec->price);
                     if (fill) {
                         apply_fill(portfolio, *fill);
                         write_blotter(*fill);
@@ -1003,7 +1009,9 @@ int main(int argc, char** argv) {
                 auto strategy_end = std::chrono::steady_clock::now();
                 event_strategy_s += std::chrono::duration<double>(strategy_end - strategy_start).count();
                 perf.strategy_s += event_strategy_s;
-                handle_commands(commands, bar.ts);
+                // Sent now, at the first trade after the bar. The opening time of the bar would make
+                // any latency shorter than a bar disappear.
+                handle_commands(commands, rec->ts);
                 double equity = portfolio.cash + portfolio.position * market.last_price;
                 equity_curve.push_back(equity);
                 auto sink_start = std::chrono::steady_clock::now();

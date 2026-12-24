@@ -25,9 +25,13 @@ REPO_ROOT = _find_repo_root()
 BACKEND_SRC = REPO_ROOT / "backend" / "py" / "src"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
+BACKTESTING_ROOT = Path(__file__).resolve().parents[2]
+if str(BACKTESTING_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKTESTING_ROOT))
 
 from bmxbt.config import load_settings  # noqa: E402
 from bmxbt.io.scan import scan_lake_ts  # noqa: E402
+from common.schedule import decided_changes  # noqa: E402
 
 
 TRADE_BUCKET_MS = 5_000
@@ -157,7 +161,7 @@ def _load_trade_bucket_frame(symbol: str, start: str, end: str, bucket_ms: int) 
                 pl.col("qty").sum().alias("volume"),
                 (pl.col("price") * pl.col("qty") * pl.col("side")).sum().alias("signed_notional"),
                 (pl.col("price") * pl.col("qty")).sum().alias("notional"),
-                pl.col("price").last().alias("last_trade_price"),
+                pl.col("price").sort_by("ts").last().alias("last_trade_price"),
                 pl.len().alias("trade_count"),
             ]
         )
@@ -235,6 +239,15 @@ def _load_trade_bucket_frame(symbol: str, start: str, end: str, bucket_ms: int) 
     )
 
 
+def _attach_finished_buckets(snapshots: pl.DataFrame, buckets: pl.DataFrame, bucket_ms: int) -> pl.DataFrame:
+    """To each snapshot the latest trade bucket that was over by then. ``bucket_ts`` is when a
+    bucket begins; joined on it, a snapshot would get trades that came after it."""
+    ended = buckets.with_columns((pl.col("bucket_ts") + bucket_ms).alias("bucket_end"))
+    return snapshots.sort("ts").join_asof(
+        ended.sort("bucket_end"), left_on="ts", right_on="bucket_end", strategy="backward"
+    )
+
+
 def _load_depth_feature_frame(symbol: str, start: str, end: str) -> Tuple[pl.DataFrame, List[str]]:
     settings = load_settings()
     book_cols = ["ts"]
@@ -245,8 +258,9 @@ def _load_depth_feature_frame(symbol: str, start: str, end: str) -> Tuple[pl.Dat
         raise FileNotFoundError("No bookDepth data found for requested range")
 
     snapshots = _normalize_snapshot_frame(snapshots_lf.collect())
-    trades = _load_trade_bucket_frame(symbol, start, end, TRADE_BUCKET_MS)
-    joined = snapshots.join_asof(trades, left_on="ts", right_on="bucket_ts", strategy="backward")
+    joined = _attach_finished_buckets(
+        snapshots, _load_trade_bucket_frame(symbol, start, end, TRADE_BUCKET_MS), TRADE_BUCKET_MS
+    )
     joined = joined.with_columns(
         [
             _safe_div((pl.col("trade_vwap") - pl.col("mid")) * 1e4, pl.col("mid")).fill_null(0.0).alias("trade_vwap_gap_bps"),
@@ -430,7 +444,7 @@ def _append_edge_labels(
             pl.max_horizontal([pl.col(col) for col in sell_edge_cols]).alias("sell_edge_max"),
         ]
     )
-    return df.drop_nulls(["buy_edge_max", "sell_edge_max"])
+    return df
 
 
 def _train_binary_model(X_train: np.ndarray, y_train: np.ndarray, seed: int) -> Tuple[Any | None, float]:
@@ -516,17 +530,23 @@ def _signals_to_changes(
     *,
     ts_ms: np.ndarray,
     snapshot_signal: np.ndarray,
-    qty: float,
+    price: np.ndarray,
+    qty: float | None,
+    notional_usd: float | None,
     signal_tf: str,
     bar_signal_threshold: float,
     min_hold_bars: int,
     direction: float,
-    flatten_at_end: bool,
+    flat_at: int | None,
 ) -> Tuple[List[List[float]], int]:
     tf_ms = _tf_to_ms(signal_tf)
     bar_ts = (ts_ms // tf_ms) * tf_ms
-    sig_df = pl.DataFrame({"bar_ts": bar_ts, "snapshot_signal": snapshot_signal.astype(float)})
-    agg = sig_df.group_by("bar_ts").agg(pl.col("snapshot_signal").mean().alias("bar_sig_mean")).sort("bar_ts")
+    sig_df = pl.DataFrame({"bar_ts": bar_ts, "snapshot_signal": snapshot_signal.astype(float), "price": price})
+    agg = (
+        sig_df.group_by("bar_ts", maintain_order=True)
+        .agg(pl.col("snapshot_signal").mean().alias("bar_sig_mean"), pl.col("price").last())
+        .sort("bar_ts")
+    )
     agg_ts = np.asarray(agg.get_column("bar_ts").to_numpy(), dtype=np.int64)
     agg_sig = np.asarray(agg.get_column("bar_sig_mean").to_numpy(), dtype=float)
     bar_sig = np.where(
@@ -534,7 +554,7 @@ def _signals_to_changes(
         1.0,
         np.where(agg_sig < -float(bar_signal_threshold), -1.0, 0.0),
     )
-    raw_targets = bar_sig * float(qty) * float(direction)
+    raw_targets = bar_sig * float(direction)
 
     smoothed = np.zeros_like(raw_targets)
     last_target = 0.0
@@ -546,14 +566,15 @@ def _signals_to_changes(
             last_change_idx = idx
         smoothed[idx] = last_target
 
-    changes: List[List[float]] = []
-    applied_last = 0.0
-    for ts, target in zip(agg_ts, smoothed):
-        if float(target) != float(applied_last):
-            changes.append([int(ts), float(target)])
-            applied_last = float(target)
-    if flatten_at_end and agg_ts.size > 0 and applied_last != 0.0:
-        changes.append([int(agg_ts[-1]), 0.0])
+    changes = decided_changes(
+        agg_ts,
+        smoothed,
+        bar_ms=tf_ms,
+        qty=qty,
+        notional_usd=notional_usd,
+        close=agg.get_column("price").to_numpy(),
+        flat_at=flat_at,
+    )
     return changes, int(agg_ts.size)
 
 
@@ -566,6 +587,7 @@ def build_signals(
     test_end: str,
     artifacts_dir: Path,
     qty: float = 0.15,
+    notional_usd: float | None = None,
     signal_tf: str = "1m",
     taker_fee_bps: float = 5.0,
     slippage_bps: float = 0.10,
@@ -605,7 +627,15 @@ def build_signals(
         )
     df = df.with_columns([pl.col(col).fill_nan(0.0).fill_null(0.0) for col in feature_cols])
 
-    train_df = df.filter((pl.col("ts") >= train_start_ms) & (pl.col("ts") <= train_end_ms))
+    # A label looks up to max(label_horizons) rows ahead. Rows whose label ends in the test period
+    # are not for training; a test row needs no label.
+    labels = ["buy_edge_max", "sell_edge_max"]
+    df = df.with_columns(pl.col("ts").shift(-max(int(h) for h in label_horizons)).alias("label_ends"))
+    train_df = df.filter(
+        (pl.col("ts") >= train_start_ms)
+        & (pl.col("ts") <= train_end_ms)
+        & (pl.col("label_ends") + TRADE_BUCKET_MS <= test_start_ms)
+    ).drop_nulls(labels)
     test_df = df.filter((pl.col("ts") >= test_start_ms) & (pl.col("ts") <= test_end_ms))
     if train_df.height < 300 or test_df.height < 40:
         raise ValueError("Insufficient rows for jump_style_alpha training/testing")
@@ -614,8 +644,8 @@ def build_signals(
     X_test = test_df.select(feature_cols).to_numpy()
     buy_y_train = np.asarray(train_df.get_column("buy_edge_max").to_numpy(), dtype=float)
     sell_y_train = np.asarray(train_df.get_column("sell_edge_max").to_numpy(), dtype=float)
-    buy_y_test = np.asarray(test_df.get_column("buy_edge_max").to_numpy(), dtype=float)
-    sell_y_test = np.asarray(test_df.get_column("sell_edge_max").to_numpy(), dtype=float)
+    buy_y_test = np.asarray(test_df.drop_nulls(labels).get_column("buy_edge_max").to_numpy(), dtype=float)
+    sell_y_test = np.asarray(test_df.drop_nulls(labels).get_column("sell_edge_max").to_numpy(), dtype=float)
 
     buy_cls, buy_base_prob = _train_binary_model(X_train, (buy_y_train > 0.0).astype(np.int32), seed=42)
     sell_cls, sell_base_prob = _train_binary_model(X_train, (sell_y_train > 0.0).astype(np.int32), seed=43)
@@ -641,12 +671,14 @@ def build_signals(
     changes, test_bar_rows = _signals_to_changes(
         ts_ms=test_ts,
         snapshot_signal=snapshot_signal,
-        qty=qty,
+        price=test_df.get_column("mid" if feature_mode == "depth" else "trade_vwap").to_numpy(),
+        qty=qty if notional_usd is None else None,
+        notional_usd=notional_usd,
         signal_tf=signal_tf,
         bar_signal_threshold=bar_signal_threshold,
         min_hold_bars=min_hold_bars,
         direction=direction,
-        flatten_at_end=flatten_at_end,
+        flat_at=test_end_ms + 1 - _tf_to_ms(signal_tf) if flatten_at_end else None,
     )
 
     metadata = {

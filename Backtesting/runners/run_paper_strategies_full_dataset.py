@@ -8,7 +8,6 @@ import argparse
 import json
 import sys
 
-import numpy as np
 
 THIS_DIR = Path(__file__).resolve().parent
 BACKTESTING_ROOT = THIS_DIR.parent
@@ -88,20 +87,6 @@ def _compress_signal_changes(changes: Sequence[Sequence[float]]) -> List[List[fl
     return deduped
 
 
-def _median_reference_price(symbol: str, start_day: str, end_day: str, tf: str) -> float:
-    settings = load_settings()
-    from bmxbt.api_helpers import load_market_bars  # noqa: E402
-
-    bars, _ = load_market_bars(settings.cache_root, settings.lake_root, symbol, tf, start_day, end_day)
-    if bars.is_empty():
-        raise FileNotFoundError(f"No {tf} bars for {symbol} {start_day}->{end_day}")
-    close = np.asarray(bars.get_column("close").to_numpy(), dtype=float)
-    close = close[np.isfinite(close) & (close > 0.0)]
-    if close.size == 0:
-        raise ValueError(f"No finite close prices for {symbol} {tf}")
-    return float(np.median(close))
-
-
 def _build_micro_schedule(
     *,
     symbol: str,
@@ -116,8 +101,6 @@ def _build_micro_schedule(
     min_hold_bars: int,
     optuna_trials: int,
 ) -> Dict[str, Any]:
-    ref_price = _median_reference_price(symbol, days[0], days[-1], "1m")
-    qty = float(base_notional_usd / max(ref_price, 1e-9))
     chunks = _chunk_ranges(days, lookback_days=lookback_days, retrain_days=retrain_days, min_train_days=min_train_days)
     combined_changes: List[List[float]] = []
     chunk_metadata: List[Dict[str, Any]] = []
@@ -134,17 +117,15 @@ def _build_micro_schedule(
             test_start=test_start,
             test_end=test_end,
             artifacts_dir=artifacts_dir / f"chunk_{chunk_idx:02d}",
-            qty=qty,
+            notional_usd=float(base_notional_usd),
             signal_tf=signal_tf,
             bar_signal_threshold=bar_signal_threshold,
             min_hold_bars=min_hold_bars,
             direction=1.0,
             optuna_trials=optuna_trials,
         )
-        changes = list(build.strategy_params.get("signal_changes", []))
-        if chunk_idx < len(chunks) - 1 and changes and float(changes[-1][1]) == 0.0:
-            changes = changes[:-1]
-        combined_changes.extend(changes)
+        # Every chunk ends flat, as planned: the next model starts without a position of the last.
+        combined_changes.extend(build.strategy_params.get("signal_changes", []))
         chunk_metadata.append(
             {
                 "chunk_idx": int(chunk_idx),
@@ -159,13 +140,12 @@ def _build_micro_schedule(
     return {
         "strategy": "explainable_microstructure_2602_00776",
         "signal_changes": _compress_signal_changes(combined_changes),
-        "qty": float(qty),
+        "notional_usd": float(base_notional_usd),
         "bar_interval": str(signal_tf),
         "stop_loss_pct": None,
         "window_start": f"{chunks[0][2]}T00:00:00+00:00",
         "window_end": f"{chunks[-1][3]}T23:59:59+00:00",
         "details": {
-            "reference_price": float(ref_price),
             "base_notional_usd": float(base_notional_usd),
             "lookback_days": int(lookback_days),
             "retrain_days": int(retrain_days),
@@ -197,8 +177,7 @@ def _build_nn_schedule(
     fwin_choices: Sequence[int],
     stop_loss_pct: float,
 ) -> Dict[str, Any]:
-    ref_price = _median_reference_price(symbol, days[0], days[-1], bar_tf)
-    qty = float((base_notional_usd * notional_mult) / max(ref_price, 1e-9))
+    notional_usd = float(base_notional_usd * notional_mult)
     chunks = _chunk_ranges(days, lookback_days=lookback_days, retrain_days=retrain_days, min_train_days=min_train_days)
     combined_changes: List[List[float]] = []
     chunk_metadata: List[Dict[str, Any]] = []
@@ -216,7 +195,7 @@ def _build_nn_schedule(
             test_end=test_end,
             artifacts_dir=artifacts_dir / f"chunk_{chunk_idx:02d}",
             bar_tf=bar_tf,
-            qty=qty,
+            notional_usd=notional_usd,
             fee=fee,
             alpha=alpha,
             stop_loss_pct=stop_loss_pct,
@@ -225,10 +204,8 @@ def _build_nn_schedule(
             min_hold_bars=min_hold_bars,
             fwin_choices=tuple(int(x) for x in fwin_choices),
         )
-        changes = list(build.strategy_params.get("signal_changes", []))
-        if chunk_idx < len(chunks) - 1 and changes and float(changes[-1][1]) == 0.0:
-            changes = changes[:-1]
-        combined_changes.extend(changes)
+        # Every chunk ends flat, as planned: the next model starts without a position of the last.
+        combined_changes.extend(build.strategy_params.get("signal_changes", []))
         chunk_metadata.append(
             {
                 "chunk_idx": int(chunk_idx),
@@ -243,13 +220,12 @@ def _build_nn_schedule(
     return {
         "strategy": "nn_trading_1007_s00500_025_10980_7",
         "signal_changes": _compress_signal_changes(combined_changes),
-        "qty": float(qty),
+        "notional_usd": notional_usd,
         "bar_interval": str(bar_tf),
         "stop_loss_pct": float(stop_loss_pct),
         "window_start": f"{chunks[0][2]}T00:00:00+00:00",
         "window_end": f"{chunks[-1][3]}T23:59:59+00:00",
         "details": {
-            "reference_price": float(ref_price),
             "base_notional_usd": float(base_notional_usd),
             "notional_mult": float(notional_mult),
             "lookback_days": int(lookback_days),
@@ -307,7 +283,7 @@ def _summary_row(
     *,
     strategy_name: str,
     signal_change_count: int,
-    qty: float,
+    notional_usd: float,
     bar_interval: str,
     start: str,
     end: str,
@@ -319,7 +295,7 @@ def _summary_row(
     trades = result.get("trades", [])
     return {
         "strategy": strategy_name,
-        "qty": float(qty),
+        "notional_usd": float(notional_usd),
         "bar_interval": str(bar_interval),
         "window_start": str(start),
         "window_end": str(end),
@@ -473,7 +449,7 @@ def main() -> None:
             "include_snapshots": bool(args.include_snapshots),
             "max_leverage": float(args.max_leverage),
             "signal_change_count": int(len(cfg["signal_changes"])),
-            "qty": float(cfg["qty"]),
+            "notional_usd": float(cfg["notional_usd"]),
             "bar_interval": str(cfg["bar_interval"]),
             "result_file": str(result_path),
             **cfg["details"],
@@ -483,7 +459,7 @@ def main() -> None:
             _summary_row(
                 strategy_name=strategy_name,
                 signal_change_count=int(len(cfg["signal_changes"])),
-                qty=float(cfg["qty"]),
+                notional_usd=float(cfg["notional_usd"]),
                 bar_interval=str(cfg["bar_interval"]),
                 start=str(cfg["window_start"]),
                 end=str(cfg["window_end"]),

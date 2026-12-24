@@ -2,7 +2,7 @@
 Generic target-position strategy for bmxbt replay.
 
 The loader injects `params` with:
-- signal_changes: list[[ts_ms, target_qty]]
+- signal_changes: list[[ts_ms, target_qty]], ts_ms = the moment of the decision (common/schedule.py)
 - stop_loss_pct: float | None
 """
 
@@ -69,7 +69,9 @@ def on_init(market, portfolio, orders):
 
 
 def on_bar(bar, market, portfolio, orders):
-    ts = int(bar.get("ts", 0))
+    # This runs at the first trade after the bar has closed. The clock is the market's, not the
+    # opening time of the bar.
+    ts = int(market.ts)
     idx = int(state.get("next_idx", 0))
     changes = state.get("changes", [])
     target = None

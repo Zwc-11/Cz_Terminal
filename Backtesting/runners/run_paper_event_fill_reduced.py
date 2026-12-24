@@ -26,10 +26,13 @@ from runners.run_exact_paper_native_backtests import (
     _kss_tstat,
     _load_cached_bars,
     _ols_beta,
+    momentum_weeks,
 )
 
 
 RESULTS_DIR = BACKTESTING_ROOT / "results"
+COPULA_BAR_MS = 5 * 60_000
+DAY = pd.Timedelta(days=1)
 LAKE_ROOT = BACKTESTING_ROOT.parent / "data" / "lake"
 
 
@@ -73,10 +76,11 @@ def _plot_equity(equity: pd.Series, title: str, out_path: Path) -> None:
     plt.close(fig)
 
 
-def _next_trade_fill(trade_data: Dict[str, np.ndarray], ts: int) -> tuple[int, float]:
+def _next_trade_fill(trade_data: Dict[str, np.ndarray], ts: int) -> tuple[int, float] | None:
+    """The first trade at or after a decision; None when there is none left to trade against."""
     idx = int(np.searchsorted(trade_data["ts"], ts, side="left"))
     if idx >= len(trade_data["ts"]):
-        return int(trade_data["ts"][-1]), float(trade_data["price"][-1])
+        return None
     return int(trade_data["ts"][idx]), float(trade_data["price"][idx])
 
 
@@ -89,6 +93,8 @@ def _apply_multi_symbol_schedule(
     fees_bps: float = 5.0,
     slippage_bps: float = 0.1,
 ) -> Dict[str, Any]:
+    """Trade schedules whose stamps are the moments of the decisions. ``mark_prices`` is indexed by
+    the moment from which each price was known: a closing price by the close of its bar."""
     fee_rate = fees_bps / 10_000.0
     slip_rate = slippage_bps / 10_000.0
     positions: Dict[str, SimplePosition] = {sym: SimplePosition() for sym in schedules}
@@ -98,7 +104,10 @@ def _apply_multi_symbol_schedule(
     requests: List[Dict[str, Any]] = []
     for symbol, changes in schedules.items():
         for raw_ts, target_qty in changes:
-            fill_ts, raw_px = _next_trade_fill(trade_data[symbol], int(raw_ts))
+            fill = _next_trade_fill(trade_data[symbol], int(raw_ts))
+            if fill is None:
+                continue
+            fill_ts, raw_px = fill
             requests.append({"ts": fill_ts, "symbol": symbol, "target_qty": float(target_qty), "raw_px": raw_px})
     requests.sort(key=lambda item: (int(item["ts"]), str(item["symbol"])))
 
@@ -199,7 +208,8 @@ def _build_copula_schedules(start_day: str, end_day: str, initial_cash: float) -
         w_sol = abs(beta_sol) / max(abs(beta_eth) + abs(beta_sol), 1e-12)
         state = 0
         for i in range(len(trade)):
-            ts_ms = int(pd.Timestamp(trade["dt"].iloc[i]).timestamp() * 1000)
+            # dt is when the bar opens; h1 and h2 need its close.
+            ts_ms = int(pd.Timestamp(trade["dt"].iloc[i]).timestamp() * 1000) + COPULA_BAR_MS
             if state == 0:
                 if h1[i] <= alpha1 and h2[i] >= 1.0 - alpha1:
                     schedules["ETHUSDT"].append([ts_ms, float(-(w_eth * initial_cash) / trade["eth"].iloc[i])])
@@ -218,12 +228,13 @@ def _build_copula_schedules(start_day: str, end_day: str, initial_cash: float) -
                 schedules["SOLUSDT"].append([ts_ms, 0.0])
                 state = 0
         if state != 0:
-            ts_ms = int(pd.Timestamp(trade["dt"].iloc[-1]).timestamp() * 1000)
+            ts_ms = int(pd.Timestamp(trade["dt"].iloc[-1]).timestamp() * 1000) + COPULA_BAR_MS
             schedules["ETHUSDT"].append([ts_ms, 0.0])
             schedules["SOLUSDT"].append([ts_ms, 0.0])
         start_idx += trading_bars
 
     mark_prices = merged.set_index("dt")[["eth", "sol"]].rename(columns={"eth": "ETHUSDT", "sol": "SOLUSDT"})
+    mark_prices.index = mark_prices.index + pd.Timedelta(milliseconds=COPULA_BAR_MS)
     return schedules, mark_prices
 
 
@@ -232,38 +243,20 @@ def _build_momentum_schedules(start_day: str, end_day: str, initial_cash: float)
         return _load_cached_bars(symbol, "1m", start_day, end_day).set_index("dt")["close"].resample("1D").last().dropna().rename(symbol)
 
     prices = pd.concat([daily("BTCUSDT"), daily("ETHUSDT"), daily("SOLUSDT")], axis=1).dropna()
-    schedules = {"BTCUSDT": [], "ETHUSDT": [], "SOLUSDT": []}
-    raw_weekly_returns: List[float] = []
-    weekly_starts = prices.index[31::7]
-    for rebalance_day in weekly_starts:
-        formation_end = rebalance_day - pd.Timedelta(days=2)
-        formation_start = formation_end - pd.Timedelta(days=30)
-        hold_end = rebalance_day + pd.Timedelta(days=6)
-        if formation_start not in prices.index or formation_end not in prices.index or hold_end not in prices.index:
-            continue
-        formation_ret = (prices.loc[formation_end] / prices.loc[formation_start]) - 1.0
-        ranked = formation_ret.sort_values()
-        loser = ranked.index[0]
-        winner = ranked.index[-1]
-        weekly_ret = 0.5 * ((prices.loc[hold_end, winner] / prices.loc[rebalance_day, winner]) - 1.0) - 0.5 * (
-            (prices.loc[hold_end, loser] / prices.loc[rebalance_day, loser]) - 1.0
-        )
-        raw_weekly_returns.append(float(weekly_ret))
-        hist = np.asarray(raw_weekly_returns[-8:], dtype=float)
-        if len(hist) < 8:
-            scale = 1.0
-        else:
-            sigma_pct = float(np.sqrt(np.mean((hist * 100.0) ** 2)))
-            scale = 10.0 / sigma_pct if sigma_pct > 1e-12 else 1.0
-        ts_ms = int(pd.Timestamp(rebalance_day).timestamp() * 1000)
+    schedules: Dict[str, List[List[float]]] = {"BTCUSDT": [], "ETHUSDT": [], "SOLUSDT": []}
+    for week in momentum_weeks(prices, lookback_weeks=8):
+        # A day's price is its close, so a rebalance on that day happens when the day is over.
+        ts_ms = int((week.rebalance_day + DAY).timestamp() * 1000)
         for sym in schedules:
-            schedules[sym].append([ts_ms, 0.0])
-        schedules[winner][-1][1] = float((0.5 * scale * initial_cash) / prices.loc[rebalance_day, winner])
-        schedules[loser][-1][1] = float((-0.5 * scale * initial_cash) / prices.loc[rebalance_day, loser])
-        exit_ts = int(pd.Timestamp(hold_end).timestamp() * 1000)
-        schedules[winner].append([exit_ts, 0.0])
-        schedules[loser].append([exit_ts, 0.0])
-    return schedules, prices
+            side = 1.0 if sym == week.winner else -1.0 if sym == week.loser else 0.0
+            size = 0.5 * week.scale * initial_cash / prices.loc[week.rebalance_day, sym]
+            schedules[sym].append([ts_ms, float(side * size)])
+        exit_ts = int((week.hold_end + DAY).timestamp() * 1000)
+        schedules[week.winner].append([exit_ts, 0.0])
+        schedules[week.loser].append([exit_ts, 0.0])
+    marks = prices.copy()
+    marks.index = marks.index + DAY
+    return schedules, marks
 
 
 def _run_strategy(name: str, schedules: Dict[str, List[List[float]]], mark_prices: pd.DataFrame, out_dir: Path) -> FillRunRow:

@@ -112,6 +112,11 @@ def _macro_trend_fallback(
 
 
 def _macro_day_bias(day_ctx: Dict[str, np.ndarray] | None) -> int:
+    """Which way the trend pointed over the given bars: 1, -1 or 0.
+
+    It averages over all of them, so it is known only once the last one has closed. To trade a
+    day, pass the day before.
+    """
     if day_ctx is None:
         return 0
     required = ["trend_persistence_96", "trend_macro", "adx14"]
@@ -161,21 +166,16 @@ def _apply_macro_bias_postfilter(
     hold_bars = int(hold_bars_by_tf.get(tf, 16))
     out = position.astype(float).copy()
     days = np.unique(day_keys)
-    for d in days:
+    for before, d in zip(days[:-1], days[1:]):
         mask = day_keys == d
-        if not np.any(mask):
-            continue
-        day_ctx = _slice_entry_context(entry_context, mask)
-        bias = _macro_day_bias(day_ctx)
+        bias = _macro_day_bias(_slice_entry_context(entry_context, day_keys == before))
         if bias == 0:
             continue
-        day_pos = out[mask]
-        if bias > 0:
-            day_pos = np.where(day_pos > 0.0, 1.0, 0.0)
-        else:
-            day_pos = np.where(day_pos < 0.0, -1.0, 0.0)
-        if int(np.count_nonzero(day_pos)) == 0:
-            day_pos = np.full(day_pos.size, float(bias), dtype=float)
+        # With the trend from the start of the day; once a signal agrees with it, only while one does.
+        # (Whether any signal of the day will agree is not known in the morning.)
+        agrees = out[mask] * bias > 0.0
+        seen = np.logical_or.accumulate(agrees)
+        day_pos = np.where(agrees | ~seen, float(bias), 0.0)
         day_pos = _apply_min_hold(day_pos, hold_bars=hold_bars)
         out[mask] = day_pos
     return out
@@ -247,8 +247,17 @@ def _enforce_day_trade_floor(
     params: Dict[str, Any],
     size_with_confidence: bool,
     min_day_trades: int,
+    tune_score: np.ndarray,
+    tune_ret: np.ndarray,
+    tune_ctx: Dict[str, np.ndarray] | None,
     risk_mode: str = "normal",
 ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Loosen the entry rule until it would have traded often enough, then trade the day with it.
+
+    How often a setting trades can only be known afterwards, so settings are compared on
+    ``tune_*``, bars that had closed before the day began. The day itself then gets one setting,
+    and may still end with fewer trades than wanted.
+    """
     target = int(max(min_day_trades, 0))
     if target <= 0:
         base = _position_from_params(
@@ -289,27 +298,35 @@ def _enforce_day_trade_floor(
             hold_candidates.append(hi)
     threshold_scales = [1.00, 0.92, 0.84, 0.76, 0.68, 0.60]
 
-    def _run_candidate(entry_method: str, hold_bars: int, thr_scale: float, profile: Dict[str, Any]) -> Dict[str, Any]:
+    def _run_candidate(
+        entry_method: str,
+        hold_bars: int,
+        thr_scale: float,
+        profile: Dict[str, Any],
+        run_score: np.ndarray = tune_score,
+        run_ret: np.ndarray = tune_ret,
+        run_ctx: Dict[str, np.ndarray] | None = tune_ctx,
+    ) -> Dict[str, Any]:
         thr = float(max(base_threshold * float(thr_scale), 0.0))
         p = _position_from_params(
-            day_score,
+            run_score,
             direction=direction,
             threshold=thr,
             hold_bars=int(hold_bars),
             size_with_confidence=bool(size_with_confidence),
-            entry_context=day_ctx,
+            entry_context=run_ctx,
             entry_method=str(entry_method),
             long_threshold_mult=long_mult,
             short_threshold_mult=short_mult,
             risk_mode=str(risk_mode),
         )
-        p = _apply_causal_risk_overlay(p, day_ret, profile=profile)
+        p = _apply_causal_risk_overlay(p, run_ret, profile=profile)
         trades = _trade_count_segments(p)
         quality = _entry_quality_proxy(
-            score=day_score,
+            score=run_score,
             position=p,
             direction=direction,
-            entry_context=day_ctx,
+            entry_context=run_ctx,
         )
         return {
             "position": p,
@@ -348,23 +365,30 @@ def _enforce_day_trade_floor(
                         if best_hit is None or float(cand["objective"]) > float(best_hit["objective"]):
                             best_hit = cand
 
-    chosen = best_hit if best_hit is not None else best_fallback
-    if chosen is None:
-        return np.zeros_like(day_score, dtype=float), {
-            "applied": False,
-            "target_min_day_trades": int(target),
-            "realized_trades": 0,
-            "floor_met": False,
-            "reason": "no_candidate",
-        }
-
     baseline = _run_candidate(base_method, base_hold, 1.0, base_profile)
+    chosen = best_hit if best_hit is not None else best_fallback
+    if chosen is None or tune_score.size == 0:
+        chosen = baseline
+
+    def _trade_the_day(setting: Dict[str, Any]) -> Tuple[np.ndarray, int]:
+        run = _run_candidate(
+            setting["entry_method"],
+            setting["hold_bars"],
+            setting["threshold_scale"],
+            setting["risk_overlay"],
+            day_score,
+            day_ret,
+            day_ctx,
+        )
+        return run["position"], int(run["trades"])
+
     if mode in {"protect", "lock"}:
-        return baseline["position"], {
+        position, realized = _trade_the_day(baseline)
+        return position, {
             "applied": False,
             "target_min_day_trades": int(target),
-            "realized_trades": int(baseline["trades"]),
-            "floor_met": bool(int(baseline["trades"]) >= target),
+            "realized_trades": realized,
+            "floor_met": bool(realized >= target),
             "reason": "risk_mode_floor_relaxed",
             "selected_entry_method": str(baseline["entry_method"]),
             "selected_hold_bars": int(baseline["hold_bars"]),
@@ -382,11 +406,12 @@ def _enforce_day_trade_floor(
         or abs(float(chosen["threshold"]) - float(baseline["threshold"])) > 1e-12
         or str(chosen["risk_overlay"].get("name", "none")) != str(baseline["risk_overlay"].get("name", "none"))
     )
-    return chosen["position"], {
+    position, realized = _trade_the_day(chosen)
+    return position, {
         "applied": bool(changed),
         "target_min_day_trades": int(target),
-        "realized_trades": int(chosen["trades"]),
-        "floor_met": bool(int(chosen["trades"]) >= target),
+        "realized_trades": realized,
+        "floor_met": bool(realized >= target),
         "selected_entry_method": str(chosen["entry_method"]),
         "selected_hold_bars": int(chosen["hold_bars"]),
         "selected_threshold": float(chosen["threshold"]),

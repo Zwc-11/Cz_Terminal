@@ -8,7 +8,7 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from .shared import COMMON_STRATEGY_SOURCE, StrategyConfig, _load_bars, run_replay_with_source
+from .shared import COMMON_STRATEGY_SOURCE, StrategyConfig, _load_bars, parse_tf_to_ms, run_replay_with_source
 from .reporting import _aggregate_chunk_metrics, _build_day_signal_changes
 
 def _run_chunked_strategy(
@@ -32,6 +32,8 @@ def _run_chunked_strategy(
     skip_existing_day_files: bool = False,
 ) -> Dict[str, Any]:
     ts_all = feat["ts"].to_numpy(dtype=np.int64)
+    close_all = feat["close"].to_numpy(dtype=float)
+    bar_ms = parse_tf_to_ms(bar_interval)
     day_keys = pd.to_datetime(ts_all, unit="ms", utc=True).strftime("%Y-%m-%d").to_numpy()
 
     capital = 100000.0
@@ -59,7 +61,14 @@ def _run_chunked_strategy(
 
         day_ts = ts_all[mask]
         day_pos = pos[mask]
-        changes = _build_day_signal_changes(day_ts, day_pos, cfg.qty)
+        changes = _build_day_signal_changes(
+            day_ts,
+            day_pos,
+            cfg.qty,
+            bar_ms=bar_ms,
+            notional_usd=cfg.notional_usd,
+            day_close=close_all[mask],
+        )
         if not changes:
             # No signal for this day. Keep capital flat and add one flat equity point.
             day_end_ts = int(day_ts[-1])

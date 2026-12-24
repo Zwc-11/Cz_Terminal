@@ -26,10 +26,16 @@ REPO_ROOT = _find_repo_root()
 BACKEND_SRC = REPO_ROOT / "backend" / "py" / "src"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
+BACKTESTING_ROOT = Path(__file__).resolve().parents[2]
+if str(BACKTESTING_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKTESTING_ROOT))
 
 from bmxbt.config import load_settings  # noqa: E402
 from bmxbt.io.scan import scan_lake_ts  # noqa: E402
 from bmxbt.utils import parse_datetime_range, to_ms  # noqa: E402
+from common.schedule import decided_changes  # noqa: E402
+
+LABEL_MS = 3_000  # target_3s
 
 FEATURE_COLS = [
     "l1_imbalance",
@@ -164,7 +170,14 @@ def _load_second_dataset(symbol: str, start: str, end: str) -> pl.DataFrame:
         ]
     )
 
-    return df.drop_nulls(["mid", "target_3s"]) 
+    # The last seconds have no label yet. They are left in: whoever trains drops them.
+    return df.drop_nulls(["mid"])
+
+
+def _training_rows(df: pl.DataFrame, start_ms: int, end_ms: int, test_start_ms: int) -> pl.DataFrame:
+    """Seconds of the training period whose label, three seconds ahead, was known before the test."""
+    last = min(end_ms, test_start_ms - LABEL_MS - 1000)
+    return df.filter((pl.col("sec_ts") >= start_ms) & (pl.col("sec_ts") <= last)).drop_nulls(["target_3s"])
 
 
 def _optimize_catboost(
@@ -173,7 +186,7 @@ def _optimize_catboost(
     seed: int = 42,
     n_trials: int = 8,
 ) -> Dict[str, Any]:
-    tscv = TimeSeriesSplit(n_splits=3)
+    tscv = TimeSeriesSplit(n_splits=3, gap=LABEL_MS // 1000)
 
     def objective(trial: optuna.Trial) -> float:
         params = {
@@ -225,6 +238,49 @@ def _choose_threshold(pred: np.ndarray, y: np.ndarray) -> float:
     return float(best_theta)
 
 
+def bar_changes(
+    seconds: pl.DataFrame,
+    sec_sig: np.ndarray,
+    *,
+    tf_ms: int,
+    bar_signal_threshold: float,
+    min_hold_bars: int,
+    direction: float,
+    qty: float | None,
+    notional_usd: float | None,
+    flat_at: int | None,
+) -> tuple[List[List[float]], int]:
+    """One vote per bar from the signals of its seconds, decided when the bar is over."""
+    bars = (
+        seconds.select(
+            ((pl.col("sec_ts") // tf_ms) * tf_ms).alias("bar_ts"),
+            pl.col("mid"),
+            pl.Series("sec_sig", np.asarray(sec_sig, dtype=float)),
+        )
+        .group_by("bar_ts", maintain_order=True)
+        .agg(pl.col("sec_sig").mean(), pl.col("mid").last())
+        .sort("bar_ts")
+    )
+    vote = bars.get_column("sec_sig").to_numpy()
+    raw = np.where(vote > bar_signal_threshold, 1.0, np.where(vote < -bar_signal_threshold, -1.0, 0.0))
+    side = np.zeros_like(raw)
+    last, last_change, hold = 0.0, -(10**9), max(int(min_hold_bars), 1)
+    for i, wanted in enumerate(raw * float(direction)):
+        if wanted != last and (i - last_change) >= hold:
+            last, last_change = float(wanted), i
+        side[i] = last
+    changes = decided_changes(
+        bars.get_column("bar_ts").to_numpy(),
+        side,
+        bar_ms=tf_ms,
+        qty=qty,
+        notional_usd=notional_usd,
+        close=bars.get_column("mid").to_numpy(),
+        flat_at=flat_at,
+    )
+    return changes, bars.height
+
+
 def build_signals(
     *,
     symbol: str,
@@ -234,6 +290,7 @@ def build_signals(
     test_end: str,
     artifacts_dir: Path,
     qty: float = 0.01,
+    notional_usd: float | None = None,
     signal_tf: str = "1m",
     bar_signal_threshold: float = 0.45,
     min_hold_bars: int = 4,
@@ -254,7 +311,7 @@ def build_signals(
     test_start_ms, _ = day_bounds_ms(test_start)
     _, test_end_ms = day_bounds_ms(test_end)
 
-    train_df = all_df.filter((pl.col("sec_ts") >= train_start_ms) & (pl.col("sec_ts") <= train_end_ms))
+    train_df = _training_rows(all_df, train_start_ms, train_end_ms, test_start_ms)
     test_df = all_df.filter((pl.col("sec_ts") >= test_start_ms) & (pl.col("sec_ts") <= test_end_ms))
 
     if train_df.height < 5000 or test_df.height < 1000:
@@ -278,46 +335,17 @@ def build_signals(
     theta = _choose_threshold(pred_train, y_train)
     sec_sig = np.where(pred_test > theta, 1.0, np.where(pred_test < -theta, -1.0, 0.0))
 
-    tf_ms = _tf_to_ms(signal_tf)
-    test_ts = np.asarray(test_df.get_column("sec_ts").to_list(), dtype=np.int64)
-    bar_ts = (test_ts // tf_ms) * tf_ms
-
-    sig_df = pl.DataFrame(
-        {
-            "bar_ts": bar_ts,
-            "sec_sig": sec_sig.astype(float),
-        }
+    changes, test_bars = bar_changes(
+        test_df,
+        sec_sig,
+        tf_ms=_tf_to_ms(signal_tf),
+        bar_signal_threshold=bar_signal_threshold,
+        min_hold_bars=min_hold_bars,
+        direction=direction,
+        qty=qty if notional_usd is None else None,
+        notional_usd=notional_usd,
+        flat_at=test_end_ms + 1 - _tf_to_ms(signal_tf),
     )
-    agg = sig_df.group_by("bar_ts").agg(pl.col("sec_sig").mean().alias("bar_sig_mean")).sort("bar_ts")
-    agg_ts = agg.get_column("bar_ts").to_numpy()
-    agg_sig = agg.get_column("bar_sig_mean").to_numpy()
-
-    bar_sig = np.where(
-        agg_sig > bar_signal_threshold,
-        1.0,
-        np.where(agg_sig < -bar_signal_threshold, -1.0, 0.0),
-    )
-    raw_targets = bar_sig * float(qty) * float(direction)
-
-    smoothed_targets = np.zeros_like(raw_targets)
-    last_target = 0.0
-    last_change_i = -10**9
-    hold = max(int(min_hold_bars), 1)
-    for i, target in enumerate(raw_targets):
-        if target != last_target and (i - last_change_i) >= hold:
-            last_target = float(target)
-            last_change_i = i
-        smoothed_targets[i] = last_target
-
-    changes: List[List[float]] = []
-    applied_last = 0.0
-    for ts, target in zip(agg_ts, smoothed_targets):
-        if target != applied_last:
-            changes.append([int(ts), float(target)])
-            applied_last = float(target)
-
-    if agg_ts.size > 0 and applied_last != 0.0:
-        changes.append([int(agg_ts[-1]), 0.0])
 
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     model_path = artifacts_dir / "catboost_model.cbm"
@@ -335,7 +363,7 @@ def build_signals(
         "optuna_trials": int(optuna_trials),
         "train_rows": train_df.height,
         "test_rows": test_df.height,
-        "test_bar_rows": int(len(agg_ts)),
+        "test_bar_rows": int(test_bars),
         "signal_changes": int(len(changes)),
         "pred_train_mean": float(np.mean(pred_train)),
         "pred_test_mean": float(np.mean(pred_test)),

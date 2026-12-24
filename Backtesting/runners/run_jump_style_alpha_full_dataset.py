@@ -16,6 +16,7 @@ if str(BACKTESTING_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKTESTING_ROOT))
 
 from common.replay_runner import run_replay_with_source
+from common.schedule import fast_bar_replay
 from strategies.jump_style_alpha.build_signals import build_signals
 
 REPO_ROOT = BACKTESTING_ROOT.parent
@@ -71,18 +72,6 @@ def _discover_available_days(symbol: str) -> List[str]:
     return days
 
 
-def _load_reference_price(symbol: str, start_day: str, end_day: str) -> float:
-    settings = load_settings()
-    bars, _ = load_market_bars(settings.cache_root, settings.lake_root, symbol, "1m", start_day, end_day)
-    if bars.is_empty():
-        raise FileNotFoundError(f"No 1m bars found for {symbol} {start_day}->{end_day}")
-    close = np.asarray(bars.get_column("close").to_numpy(), dtype=float)
-    close = close[np.isfinite(close) & (close > 0.0)]
-    if close.size == 0:
-        return 1.0
-    return float(np.median(close))
-
-
 def _chunk_ranges(days: Sequence[str], lookback_days: int, retrain_days: int, min_train_days: int) -> List[Tuple[str, str, str, str]]:
     if len(days) <= min_train_days:
         raise ValueError("Not enough days for requested min_train_days")
@@ -114,14 +103,14 @@ def _compress_signal_changes(changes: Iterable[Sequence[float]]) -> List[List[fl
     return deduped
 
 
-def _summary_row(symbol: str, bar_interval: str, qty: float, result: Dict[str, Any], result_path: Path) -> Dict[str, Any]:
+def _summary_row(symbol: str, bar_interval: str, notional_usd: float, result: Dict[str, Any], result_path: Path) -> Dict[str, Any]:
     metrics = result.get("metrics", {})
     trades = result.get("trades", [])
     return {
         "strategy": "jump_style_alpha",
         "symbol": symbol,
         "bar_interval": bar_interval,
-        "qty": float(qty),
+        "notional_usd": float(notional_usd),
         "total_return": float(metrics.get("total_return", 0.0)),
         "sharpe": float(metrics.get("sharpe", 0.0)),
         "max_drawdown": float(metrics.get("max_drawdown", 0.0)),
@@ -167,7 +156,6 @@ def _fast_bar_backtest(
     start_day: str,
     end_day: str,
     signal_changes: Sequence[Sequence[float]],
-    qty: float,
     fees_bps: float,
     slippage_bps: float,
     output_dir: Path,
@@ -177,29 +165,16 @@ def _fast_bar_backtest(
     if bars.is_empty():
         raise FileNotFoundError(f"No bars found for {symbol} {bar_interval} {start_day}->{end_day}")
     bar_ts = np.asarray(bars.get_column("ts").to_numpy(), dtype=np.int64)
+    open_px = np.asarray(bars.get_column("open").to_numpy(), dtype=float)
     close = np.asarray(bars.get_column("close").to_numpy(), dtype=float)
     if bar_ts.size < 2:
         raise ValueError("Not enough bars for fast backtest")
 
-    ordered_changes = sorted(([int(item[0]), float(item[1])] for item in signal_changes if len(item) == 2), key=lambda item: int(item[0]))
-    position = np.zeros(bar_ts.size, dtype=float)
-    change_idx = 0
-    current_target = 0.0
-    for idx, ts in enumerate(bar_ts):
-        while change_idx < len(ordered_changes) and int(ordered_changes[change_idx][0]) <= int(ts):
-            current_target = float(ordered_changes[change_idx][1])
-            change_idx += 1
-        position[idx] = current_target
-
-    prev_position = np.roll(position, 1)
-    prev_position[0] = 0.0
-    delta_qty = position - prev_position
-    cost_rate = (float(fees_bps) + float(slippage_bps)) / 10_000.0
-    execution_cost = np.abs(delta_qty) * close * cost_rate
-
-    price_diff = np.diff(close, prepend=close[0])
-    pnl = prev_position * price_diff - execution_cost
-    equity = 100_000.0 + np.cumsum(pnl)
+    account = fast_bar_replay(
+        bar_ts, open_px, close, signal_changes, cost_rate=(float(fees_bps) + float(slippage_bps)) / 10_000.0
+    )
+    position, delta_qty = account["position"], account["delta_qty"]
+    execution_cost, pnl, equity = account["execution_cost"], account["pnl"], account["equity"]
     bar_returns = np.where(np.roll(equity, 1) > 0.0, pnl / np.roll(equity, 1), 0.0)
     bar_returns[0] = 0.0
 
@@ -220,7 +195,7 @@ def _fast_bar_backtest(
                 "ts": int(bar_ts[idx]),
                 "delta_qty": float(delta),
                 "position_qty": float(position[idx]),
-                "price": float(close[idx]),
+                "price": float(open_px[idx]),
                 "cost": float(execution_cost[idx]),
             }
         )
@@ -263,8 +238,6 @@ def _run_combo(
     slippage_bps: float,
     max_leverage: float,
 ) -> Dict[str, Any]:
-    ref_price = _load_reference_price(symbol, days[0], days[-1])
-    qty = float(base_notional_usd / max(ref_price, 1e-9))
     chunks = _chunk_ranges(days, lookback_days=lookback_days, retrain_days=retrain_days, min_train_days=min_train_days)
     combo_dir = run_dir / f"{symbol}_{bar_interval}"
     combo_dir.mkdir(parents=True, exist_ok=True)
@@ -283,14 +256,13 @@ def _run_combo(
             test_start=test_start,
             test_end=test_end,
             artifacts_dir=artifacts_dir,
-            qty=qty,
+            notional_usd=float(base_notional_usd),
             signal_tf=bar_interval,
             taker_fee_bps=fees_bps,
             slippage_bps=slippage_bps,
             bar_signal_threshold=BAR_SIGNAL_THRESHOLD.get(bar_interval, 0.10),
             min_hold_bars=MIN_HOLD_BARS.get(bar_interval, 1),
             stop_loss_pct=0.012,
-            flatten_at_end=idx == (len(chunks) - 1),
         )
         all_changes.extend(result.strategy_params.get("signal_changes", []))
         stop_loss_pct = result.strategy_params.get("stop_loss_pct")
@@ -329,7 +301,6 @@ def _run_combo(
             start_day=replay_start,
             end_day=replay_end,
             signal_changes=signal_changes,
-            qty=qty,
             fees_bps=fees_bps,
             slippage_bps=slippage_bps,
             output_dir=combo_dir,
@@ -339,8 +310,6 @@ def _run_combo(
         "strategy": "jump_style_alpha",
         "symbol": symbol,
         "bar_interval": bar_interval,
-        "reference_price": float(ref_price),
-        "qty": float(qty),
         "base_notional_usd": float(base_notional_usd),
         "fees_bps": float(fees_bps),
         "slippage_bps": float(slippage_bps),
@@ -356,7 +325,7 @@ def _run_combo(
     details_path = combo_dir / "jump_style_alpha_details.json"
     details_path.write_text(json.dumps(details, indent=2), encoding="utf-8")
 
-    row = _summary_row(symbol, bar_interval, qty, replay_result, replay_path)
+    row = _summary_row(symbol, bar_interval, float(base_notional_usd), replay_result, replay_path)
     row["window_start"] = f"{replay_start}T00:00:00+00:00"
     row["window_end"] = f"{replay_end}T23:59:59+00:00"
     row["details_file"] = str(details_path)

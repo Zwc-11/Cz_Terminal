@@ -25,9 +25,14 @@ REPO_ROOT = _find_repo_root()
 BACKEND_SRC = REPO_ROOT / "backend" / "py" / "src"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
+BACKTESTING_ROOT = Path(__file__).resolve().parents[2]
+if str(BACKTESTING_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKTESTING_ROOT))
 
 from bmxbt.api_helpers import load_market_bars  # noqa: E402
 from bmxbt.config import load_settings  # noqa: E402
+from bmxbt.utils import parse_tf_to_ms  # noqa: E402
+from common.schedule import decided_changes  # noqa: E402
 
 
 @dataclass
@@ -164,6 +169,12 @@ def _label_series(df: pd.DataFrame, fwin: int, alpha: float) -> pd.Series:
     return labels
 
 
+def _resolved_before(df: pd.DataFrame, fwin: int, bar_ms: int, moment: int) -> pd.Series:
+    """Rows whose label, ``fwin`` bars ahead, was known by ``moment``."""
+    label_known_at = df["ts"].shift(-fwin) + bar_ms
+    return label_known_at.notnull() & (label_known_at <= moment)
+
+
 def _balance_train(X: np.ndarray, y: np.ndarray, seed: int = 42) -> Tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
     idx_buy = np.where(y == 0)[0]
@@ -221,6 +232,7 @@ def build_signals(
     artifacts_dir: Path,
     bar_tf: str = "5m",
     qty: float = 0.02,
+    notional_usd: float | None = None,
     fee: float = 0.0003,
     alpha: float = 0.0015,
     stop_loss_pct: float = 0.03,
@@ -250,6 +262,7 @@ def build_signals(
     test_start_ms, _ = day_bounds_ms(test_start)
     _, test_end_ms = day_bounds_ms(test_end)
 
+    bar_ms = parse_tf_to_ms(bar_tf)
     mask_train = (df["ts"] >= train_start_ms) & (df["ts"] <= train_end_ms)
     mask_test = (df["ts"] >= test_start_ms) & (df["ts"] <= test_end_ms)
 
@@ -261,14 +274,15 @@ def build_signals(
     for fwin in fwin_choices:
         labels = _label_series(df, fwin=fwin, alpha=alpha)
         valid = feat.notnull().all(axis=1) & labels.notnull()
-        future_ok = df["close"].shift(-fwin).notnull()
-        train_idx = np.where(mask_train & valid & future_ok)[0]
+        train_idx = np.where(mask_train & valid & _resolved_before(df, fwin, bar_ms, test_start_ms))[0]
         if train_idx.size < 500:
             continue
 
         split_at = int(train_idx.size * 0.8)
-        train_fit = train_idx[:split_at]
         train_val = train_idx[split_at:]
+        # Labels look fwin bars ahead, so the last ones before the split already know the validation.
+        train_fit = train_idx[:split_at]
+        train_fit = train_fit[train_fit + fwin < train_val[0]] if train_val.size else train_fit
         if train_fit.size < 300 or train_val.size < 80:
             continue
 
@@ -317,9 +331,8 @@ def build_signals(
 
     labels = _label_series(df, fwin=best_fwin, alpha=alpha)
     valid = feat.notnull().all(axis=1) & labels.notnull()
-    future_ok = df["close"].shift(-best_fwin).notnull()
-    train_all_idx = np.where(mask_train & valid & future_ok)[0]
-    test_idx = np.where(mask_test & valid & future_ok)[0]
+    train_all_idx = np.where(mask_train & valid & _resolved_before(df, best_fwin, bar_ms, test_start_ms))[0]
+    test_idx = np.where(mask_test & feat.notnull().all(axis=1))[0]
     if test_idx.size < 20:
         raise ValueError("Insufficient test bars for NN strategy")
 
@@ -350,18 +363,16 @@ def build_signals(
     test_close = df.iloc[test_idx].reset_index(drop=True)["close"]
     test_sharpe, test_pnl = _score_signals(test_close, pos_test, fee=fee, ann=ann)
 
-    changes: List[List[float]] = []
-    last_target = 0.0
     test_rows = df.iloc[test_idx].reset_index(drop=True)
-    for i, sig in enumerate(pos_test):
-        ts = int(test_rows["ts"].iloc[i])
-        target = float(sig * qty)
-        if target != last_target:
-            changes.append([ts, float(target)])
-            last_target = target
-
-    if not test_rows.empty and last_target != 0.0:
-        changes.append([int(test_rows["ts"].iloc[-1]), 0.0])
+    changes = decided_changes(
+        test_rows["ts"].to_numpy(),
+        pos_test,
+        bar_ms=bar_ms,
+        qty=qty if notional_usd is None else None,
+        notional_usd=notional_usd,
+        close=test_rows["close"].to_numpy(dtype=float),
+        flat_at=test_end_ms + 1 - bar_ms,
+    )
 
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     model_bundle = {

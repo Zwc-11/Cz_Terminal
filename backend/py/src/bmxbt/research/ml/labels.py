@@ -85,7 +85,7 @@ def triple_barrier_labels(
                 forward_return[i] = close[j] / entry - 1.0
                 break
         else:
-            if end > i:  # timeout with at least one future bar
+            if i + max_horizon < n:  # a timeout needs its full horizon; until then nothing is known
                 label[i] = 0.0
                 resolve_ts[i] = ts[end]
                 forward_return[i] = close[end] / entry - 1.0

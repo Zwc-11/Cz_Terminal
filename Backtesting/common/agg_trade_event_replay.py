@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Sequence
+from typing import Any, Dict, List, Sequence
 
 import numpy as np
 import pandas as pd
@@ -105,6 +105,9 @@ def run_schedule_on_trade_stream(
     slippage_bps: float = 0.0,
     max_leverage: float = 1.0,
 ) -> Dict[str, Any]:
+    """Trade a schedule at the first print at or after each change. The stamps must be the moments
+    of the decisions (common/schedule.py); the opening time of the deciding bar would give the
+    account a full bar of the future."""
     ts_arr = np.asarray(trade_data["ts"], dtype=np.int64)
     px_arr = np.asarray(trade_data["price"], dtype=float)
 

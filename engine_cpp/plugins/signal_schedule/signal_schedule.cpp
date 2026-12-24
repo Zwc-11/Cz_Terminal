@@ -25,7 +25,7 @@ std::vector<std::pair<uint64_t, float>> load_signal_changes() {
     }
 
     std::string blob((std::istreambuf_iterator<char>(handle)), std::istreambuf_iterator<char>());
-    std::regex pair_re(R"(\[\s*([0-9]+)\s*,\s*(-?[0-9]+(?:\.[0-9]+)?)\s*\])");
+    std::regex pair_re(R"(\[\s*([0-9]+)\s*,\s*(-?[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)\s*\])");
     std::sregex_iterator it(blob.begin(), blob.end(), pair_re);
     std::sregex_iterator end;
 
@@ -38,13 +38,23 @@ std::vector<std::pair<uint64_t, float>> load_signal_changes() {
     return changes;
 }
 
+uint64_t bar_interval_ms() {
+    const char* raw = std::getenv("BMXBT_BAR_INTERVAL_MS");
+    if (raw == nullptr || *raw == '\0') {
+        throw std::runtime_error("BMXBT_BAR_INTERVAL_MS is not set");
+    }
+    return static_cast<uint64_t>(std::stoull(raw));
+}
+
+// Each change is stamped with the moment it was decided, the close of its bar
+// (Backtesting/common/schedule.py). bar.ts is when a bar opens.
 class SignalScheduleStrategy : public IStrategy {
 public:
-    SignalScheduleStrategy() : changes_(load_signal_changes()) {}
+    SignalScheduleStrategy() : changes_(load_signal_changes()), interval_(bar_interval_ms()) {}
 
     std::vector<StrategyCommand> on_bar(const Bar& bar) override {
         float target = current_target_;
-        while (next_idx_ < changes_.size() && changes_[next_idx_].first <= bar.ts) {
+        while (next_idx_ < changes_.size() && changes_[next_idx_].first <= bar.ts + interval_) {
             target = changes_[next_idx_].second;
             next_idx_++;
         }
@@ -68,6 +78,7 @@ public:
 
 private:
     std::vector<std::pair<uint64_t, float>> changes_;
+    uint64_t interval_;
     std::size_t next_idx_ = 0;
     float current_target_ = 0.0f;
 };

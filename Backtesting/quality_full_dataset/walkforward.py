@@ -32,7 +32,11 @@ def _build_walkforward_positions(
     min_day_trade_coverage: float = 0.90,
     directions: List[float] | None = None,
     optimize_target: str = "balanced",
+    bars_per_day: int | None = None,
 ) -> Dict[str, Any]:
+    """Positions day by day. A day is traded with settings fitted on the days before it, or, during
+    the warm-up, on its own first bars. ``bars_per_day`` is the length of a full day by the
+    calendar; without it the number of rows of the day is used, which is known only afterwards."""
     if score.size != fwd_ret.size or score.size != day_keys.size:
         raise ValueError("score, fwd_ret, and day_keys must have the same length")
 
@@ -46,10 +50,6 @@ def _build_walkforward_positions(
         risk_overlays = [{"name": "none"}]
     if directions is None or len(directions) == 0:
         directions = [1.0, -1.0]
-    _, day_counts = np.unique(day_keys, return_counts=True)
-    bars_per_day_est = int(np.median(day_counts)) if day_counts.size else 1
-    dynamic_min_floor = int(np.clip(round(0.12 * bars_per_day_est), 4, 25))
-
     pos = np.zeros_like(score, dtype=float)
     tuning_logs: List[Dict[str, Any]] = []
     fitted_days = 0
@@ -65,6 +65,9 @@ def _build_walkforward_positions(
     recent_day_returns: List[float] = []
     lock_days_remaining = 0
     lock_rearm_required = False
+    # The last day that is over. Whatever a day is judged by before it is traded comes from here.
+    past_score, past_ret = score[:0], fwd_ret[:0]
+    past_ctx = _slice_entry_context(entry_context, np.zeros(score.size, dtype=bool))
 
     def _estimate_day_return(day_position: np.ndarray, day_returns: np.ndarray) -> float:
         if day_position.size == 0 or day_returns.size == 0:
@@ -184,6 +187,8 @@ def _build_walkforward_positions(
         day_score = score[day_mask]
         day_ret = fwd_ret[day_mask]
         day_ctx = _slice_entry_context(entry_context, day_mask)
+        before = (past_score, past_ret, past_ctx)
+        past_score, past_ret, past_ctx = day_score, day_ret, day_ctx
         risk_mode, risk_state_pre = _risk_mode_for_day()
         lock_started_today = False
         if lock_rearm_required and float(risk_state_pre["drawdown_pre"]) <= 0.006:
@@ -203,8 +208,12 @@ def _build_walkforward_positions(
         if day_idx < int(min_train_days):
             warmup_days += 1
             bootstrap_bars = int(max(warmup_bootstrap_bars, 0))
-            if bootstrap_bars > 0 and int(day_score.size) > (bootstrap_bars + 10):
-                fit_rows = int(min(max(bootstrap_bars, 60), max(int(day_score.size) - 10, 1)))
+            day_length = int(bars_per_day or day_score.size)
+            fit_rows = int(min(max(bootstrap_bars, 60), max(day_length - 10, 1)))
+            if bootstrap_bars > 0 and day_length > (bootstrap_bars + 10) and int(day_score.size) <= fit_rows:
+                tuning_logs.append({"day": day, "skipped": True, "reason": "warmup_day_too_short"})
+                continue
+            if bootstrap_bars > 0 and day_length > (bootstrap_bars + 10):
                 fit_mask = np.arange(int(day_score.size)) < fit_rows
                 fit_score = day_score[fit_mask]
                 fit_ret = day_ret[fit_mask]
@@ -246,7 +255,7 @@ def _build_walkforward_positions(
 
                     trade_mask = ~fit_mask
                     trade_ctx = _slice_entry_context(day_ctx, trade_mask)
-                    macro_bias = _macro_day_bias(trade_ctx)
+                    macro_bias = _macro_day_bias(fit_ctx)
                     if edge_guard and str(risk_mode).lower() != "lock":
                         macro_pos = _macro_trend_fallback(
                             score=day_score[trade_mask],
@@ -352,6 +361,9 @@ def _build_walkforward_positions(
                             params=params,
                             size_with_confidence=bool(size_with_confidence),
                             min_day_trades=int(day_min_trades),
+                            tune_score=fit_score,
+                            tune_ret=fit_ret,
+                            tune_ctx=fit_ctx,
                             risk_mode=str(risk_mode),
                         )
                         if bool(floor_info.get("floor_met", False)):
@@ -391,12 +403,12 @@ def _build_walkforward_positions(
 
             if last_params is not None:
                 params = dict(last_params)
-                edge_corr = _edge_corr(day_score, day_ret)
+                edge_corr = _edge_corr(before[0], before[1])
                 edge_guard = (
                     edge_corr < -0.02
                     and float(risk_state_pre.get("drawdown_pre", 0.0)) > 0.01
                 )
-                macro_bias = _macro_day_bias(day_ctx)
+                macro_bias = _macro_day_bias(before[2])
                 if edge_guard and str(risk_mode).lower() != "lock":
                     macro_pos = _macro_trend_fallback(
                         score=day_score,
@@ -494,6 +506,9 @@ def _build_walkforward_positions(
                         params=params,
                         size_with_confidence=bool(size_with_confidence),
                         min_day_trades=int(day_min_trades),
+                        tune_score=before[0],
+                        tune_ret=before[1],
+                        tune_ctx=before[2],
                         risk_mode=str(risk_mode),
                     )
                     if bool(floor_info.get("floor_met", False)):
@@ -555,8 +570,10 @@ def _build_walkforward_positions(
                 or float(risk_state_pre.get("recent5_pre", 0.0)) < -0.01
             )
         )
-        macro_bias = _macro_day_bias(day_ctx)
+        macro_bias = _macro_day_bias(before[2])
 
+        _, train_counts = np.unique(day_keys[train_mask], return_counts=True)
+        dynamic_min_floor = int(np.clip(round(0.12 * float(np.median(train_counts))), 4, 25)) if train_rows else 4
         dynamic_min_trades = max(
             int(dynamic_min_floor),
             min(
@@ -679,6 +696,9 @@ def _build_walkforward_positions(
                 params=params,
                 size_with_confidence=bool(size_with_confidence),
                 min_day_trades=int(day_min_trades),
+                tune_score=before[0],
+                tune_ret=before[1],
+                tune_ctx=before[2],
                 risk_mode=str(risk_mode),
             )
             if bool(floor_info.get("floor_met", False)):

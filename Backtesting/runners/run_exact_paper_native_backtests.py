@@ -313,6 +313,8 @@ def run_dynamic_grid(
         "trade_count": best["trade_count"],
         "notes": [
             "Logic ported from the paper's public GitHub implementation.",
+            "The best grid of the sweep was picked after seeing all results: an in-sample choice, not a forecast.",
+            "Inside a minute the price is assumed to run open, low, high, close, which crosses the most levels.",
             "Local run uses current BTCUSDT cached bars; symbol source should be treated as portability, not source-sample reproduction.",
         ],
     }
@@ -400,7 +402,8 @@ def _conditional_probs(copula_name: str, copula_obj: Any, u1: np.ndarray, u2: np
     u2 = np.clip(np.asarray(u2, dtype=float), eps, 1.0 - eps)
 
     if copula_name == "gaussian":
-        rho = float(copula_obj.corr)
+        corr = np.asarray(copula_obj.corr, dtype=float)
+        rho = float(corr if corr.ndim == 0 else corr[0, 1])
         z1 = stats.norm.ppf(u1)
         z2 = stats.norm.ppf(u2)
         denom = math.sqrt(max(1.0 - rho * rho, 1e-12))
@@ -430,6 +433,24 @@ def _conditional_probs(copula_name: str, copula_obj: Any, u1: np.ndarray, u2: np
         return np.clip(h1, eps, 1.0 - eps), np.clip(h2, eps, 1.0 - eps)
 
     raise ValueError(f"Unsupported copula for conditional probabilities: {copula_name}")
+
+
+def copula_states(h1: np.ndarray, h2: np.ndarray, *, alpha1: float, alpha2: float) -> np.ndarray:
+    """What to hold after each bar: 1 long SOL short ETH, -1 the opposite, 0 nothing."""
+    out = np.zeros(len(h1), dtype=int)
+    state = 0
+    for i in range(len(h1)):
+        if state == 0:
+            if h1[i] <= alpha1 and h2[i] >= 1.0 - alpha1:
+                state = 1
+            elif h1[i] >= 1.0 - alpha1 and h2[i] <= alpha1:
+                state = -1
+        elif state == 1 and h1[i] >= alpha2 and h2[i] <= 1.0 - alpha2:
+            state = 0
+        elif state == -1 and h1[i] <= 1.0 - alpha2 and h2[i] >= alpha2:
+            state = 0
+        out[i] = state
+    return out
 
 
 def run_copula_pairs_reduced(btc_5m: pd.DataFrame, eth_5m: pd.DataFrame, sol_5m: pd.DataFrame) -> Dict[str, Any]:
@@ -515,42 +536,26 @@ def run_copula_pairs_reduced(btc_5m: pd.DataFrame, eth_5m: pd.DataFrame, sol_5m:
         w_eth = weight_eth / scale
         w_sol = weight_sol / scale
 
-        pos = 0
+        sides = {1: "long_sol_short_eth", -1: "long_eth_short_sol"}
+        wanted = copula_states(h1, h2, alpha1=alpha1, alpha2=alpha2)
+        # Decided at the close of a bar and traded one bar later: the close that gave the signal can
+        # no longer be had. The last bar closes whatever is open.
+        held = np.concatenate(([0], wanted[:-1]))
+        held[-1] = 0
         entry_ts = None
-        for i in range(len(trade)):
+        for i in range(1, len(trade)):
             ts = pd.Timestamp(trade["dt"].iloc[i], tz="UTC")
-            if pos == 0:
-                if h1[i] <= alpha1 and h2[i] >= 1.0 - alpha1:
-                    pos = 1
-                    entry_ts = ts
-                    portfolio_rets.loc[ts] -= 2.0 * fee_rate
-                elif h1[i] >= 1.0 - alpha1 and h2[i] <= alpha1:
-                    pos = -1
-                    entry_ts = ts
-                    portfolio_rets.loc[ts] -= 2.0 * fee_rate
-            else:
-                eth_ret = float(returns.loc[ts, "eth_ret"])
-                sol_ret = float(returns.loc[ts, "sol_ret"])
-                if pos == 1:
-                    portfolio_rets.loc[ts] += (w_sol * sol_ret) - (w_eth * eth_ret)
-                    if h1[i] >= alpha2 and h2[i] <= 1.0 - alpha2:
-                        portfolio_rets.loc[ts] -= 2.0 * fee_rate
-                        trades.append({"entry": str(entry_ts), "exit": str(ts), "side": "long_sol_short_eth"})
-                        pos = 0
-                        entry_ts = None
-                else:
-                    portfolio_rets.loc[ts] += (w_eth * eth_ret) - (w_sol * sol_ret)
-                    if h1[i] <= 1.0 - alpha2 and h2[i] >= alpha2:
-                        portfolio_rets.loc[ts] -= 2.0 * fee_rate
-                        trades.append({"entry": str(entry_ts), "exit": str(ts), "side": "long_eth_short_sol"})
-                        pos = 0
-                        entry_ts = None
-
-        if pos != 0 and entry_ts is not None:
-            ts = pd.Timestamp(trade["dt"].iloc[-1], tz="UTC")
-            portfolio_rets.loc[ts] -= 2.0 * fee_rate
-            side = "long_sol_short_eth" if pos == 1 else "long_eth_short_sol"
-            trades.append({"entry": str(entry_ts), "exit": str(ts), "side": side})
+            if held[i - 1] != 0:
+                spread = (w_sol * float(returns.loc[ts, "sol_ret"])) - (w_eth * float(returns.loc[ts, "eth_ret"]))
+                portfolio_rets.loc[ts] += held[i - 1] * spread
+            if held[i] == held[i - 1]:
+                continue
+            if held[i - 1] != 0:
+                portfolio_rets.loc[ts] -= 2.0 * fee_rate
+                trades.append({"entry": str(entry_ts), "exit": str(ts), "side": sides[int(held[i - 1])]})
+            if held[i] != 0:
+                portfolio_rets.loc[ts] -= 2.0 * fee_rate
+                entry_ts = ts
 
         start_idx += trading_bars
 
@@ -575,6 +580,46 @@ def run_copula_pairs_reduced(btc_5m: pd.DataFrame, eth_5m: pd.DataFrame, sol_5m:
     }
 
 
+@dataclass(frozen=True)
+class MomentumWeek:
+    rebalance_day: pd.Timestamp  # traded at this day's close
+    hold_end: pd.Timestamp
+    winner: str
+    loser: str
+    scale: float  # from the weeks before this one
+    raw_return: float | None  # None while the week is not over
+
+
+def momentum_weeks(prices: pd.DataFrame, *, lookback_weeks: int) -> List[MomentumWeek]:
+    """Which coins to hold each week and how much, from daily closes up to each rebalance.
+
+    The size aims at a steady risk and comes from the returns of the last ``lookback_weeks`` weeks
+    that are over. The return of the week that is about to begin is not among them.
+    """
+    weeks: List[MomentumWeek] = []
+    past: List[float] = []
+    for rebalance_day in prices.index[31::7]:
+        formation_end = rebalance_day - pd.Timedelta(days=2)
+        formation_start = formation_end - pd.Timedelta(days=30)
+        hold_end = rebalance_day + pd.Timedelta(days=6)
+        if formation_start not in prices.index or formation_end not in prices.index:
+            continue
+        ranked = (prices.loc[formation_end] / prices.loc[formation_start] - 1.0).sort_values()
+        loser, winner = str(ranked.index[0]), str(ranked.index[-1])
+        scale = 1.0
+        if len(past) >= lookback_weeks:
+            recent = np.asarray(past[-lookback_weeks:], dtype=float)
+            sigma_pct = float(np.sqrt(np.mean((recent * 100.0) ** 2)))
+            scale = 10.0 / sigma_pct if sigma_pct > 1e-12 else 1.0
+        made = None
+        if hold_end in prices.index:
+            change = prices.loc[hold_end] / prices.loc[rebalance_day] - 1.0
+            made = float(0.5 * change[winner] - 0.5 * change[loser])
+            past.append(made)
+        weeks.append(MomentumWeek(rebalance_day, hold_end, winner, loser, scale, made))
+    return weeks
+
+
 def run_vol_managed_momentum_reduced(
     btc_1m: pd.DataFrame,
     eth_1m: pd.DataFrame,
@@ -592,41 +637,21 @@ def run_vol_managed_momentum_reduced(
         axis=1,
     ).dropna()
 
-    weekly_starts = prices.index[31::7]
-    raw_weekly_returns: List[float] = []
     scaled_weeklies: Dict[int, List[Tuple[pd.Timestamp, float]]] = {4: [], 8: [], 12: []}
     selections: List[Dict[str, Any]] = []
-
-    for rebalance_day in weekly_starts:
-        formation_end = rebalance_day - pd.Timedelta(days=2)
-        formation_start = formation_end - pd.Timedelta(days=30)
-        hold_end = rebalance_day + pd.Timedelta(days=6)
-        if formation_start not in prices.index or formation_end not in prices.index or hold_end not in prices.index:
-            continue
-        formation_ret = (prices.loc[formation_end] / prices.loc[formation_start]) - 1.0
-        ranked = formation_ret.sort_values()
-        loser = ranked.index[0]
-        winner = ranked.index[-1]
-        weekly_ret = 0.5 * ((prices.loc[hold_end, winner] / prices.loc[rebalance_day, winner]) - 1.0) - 0.5 * (
-            (prices.loc[hold_end, loser] / prices.loc[rebalance_day, loser]) - 1.0
-        )
-        selections.append(
+    for j in scaled_weeklies:
+        weeks = momentum_weeks(prices, lookback_weeks=j)
+        done = [week for week in weeks if week.raw_return is not None]
+        scaled_weeklies[j] = [(week.hold_end, float(week.scale * week.raw_return)) for week in done]
+        selections = [
             {
-                "rebalance_day": str(rebalance_day),
-                "winner": winner,
-                "loser": loser,
-                "raw_weekly_return": float(weekly_ret),
+                "rebalance_day": str(week.rebalance_day),
+                "winner": week.winner,
+                "loser": week.loser,
+                "raw_weekly_return": float(week.raw_return),
             }
-        )
-        raw_weekly_returns.append(float(weekly_ret))
-        for j in [4, 8, 12]:
-            hist = np.asarray(raw_weekly_returns[-j:], dtype=float)
-            if len(hist) < j:
-                scale = 1.0
-            else:
-                sigma_pct = float(np.sqrt(np.mean((hist * 100.0) ** 2)))
-                scale = 10.0 / sigma_pct if sigma_pct > 1e-12 else 1.0
-            scaled_weeklies[j].append((hold_end, float(scale * weekly_ret)))
+            for week in done
+        ]
 
     variants: Dict[str, Any] = {}
     for j, rows in scaled_weeklies.items():
@@ -652,6 +677,7 @@ def run_vol_managed_momentum_reduced(
         "notes": [
             "Paper requires top-30 market-cap universe; local run is reduced to BTC/ETH/SOL only.",
             "Formation uses 30 calendar days, skips 1 day, holds for 1 week, and applies c=10 volatility scaling.",
+            "best_variant was picked after seeing all results: an in-sample choice, not a forecast.",
         ],
         "total_return": best["total_return"],
         "sharpe": best["sharpe"],

@@ -4,22 +4,30 @@ from typing import Any, Dict, List, Tuple
 import math
 import numpy as np
 import pandas as pd
+from common.schedule import decided_changes
 
-def _to_signal_changes(ts_ms: np.ndarray, position: np.ndarray, qty: float) -> List[List[float]]:
+def _to_signal_changes(
+    ts_ms: np.ndarray,
+    position: np.ndarray,
+    qty: float | None = None,
+    *,
+    notional_usd: float | None = None,
+    known_price: np.ndarray | None = None,
+) -> List[List[float]]:
+    """For positions that are already lagged: ``position[i]`` was decided before bar ``i`` opened and
+    is held during it. ``known_price[i]`` is the last price before that open. The position is closed
+    when the last bar opens."""
     if ts_ms.size != position.size:
         raise ValueError("ts_ms and position must have same length")
-
-    changes: List[List[float]] = []
-    last_target = 0.0
-    for ts, pos in zip(ts_ms, position):
-        target = float(pos * qty)
-        if target != last_target:
-            changes.append([int(ts), target])
-            last_target = target
-
-    if ts_ms.size > 0 and last_target != 0.0:
-        changes.append([int(ts_ms[-1]), 0.0])
-    return changes
+    return decided_changes(
+        ts_ms,
+        position,
+        bar_ms=0,
+        qty=qty,
+        notional_usd=notional_usd,
+        close=known_price,
+        flat_at=int(ts_ms[-1]) if ts_ms.size else None,
+    )
 
 
 def _assign_loss_reasons(
@@ -325,16 +333,26 @@ def _day_trade_report(day_logs: List[Dict[str, Any]], min_day_trades: int) -> Di
     }
 
 
-def _build_day_signal_changes(day_ts: np.ndarray, day_pos: np.ndarray, qty: float) -> List[List[float]]:
+def _build_day_signal_changes(
+    day_ts: np.ndarray,
+    day_pos: np.ndarray,
+    qty: float,
+    *,
+    bar_ms: int,
+    notional_usd: float | None = None,
+    day_close: np.ndarray | None = None,
+) -> List[List[float]]:
+    """One day's targets, each stamped with the close of the bar that decided it. The day ends flat:
+    the last bar of the day is reserved for getting out."""
     if day_ts.size == 0:
         return []
-    changes: List[List[float]] = []
-    last_target = 0.0
-    for ts, pos in zip(day_ts, day_pos):
-        target = float(pos * qty)
-        if target != last_target:
-            changes.append([int(ts), target])
-            last_target = target
-    if last_target != 0.0:
-        changes.append([int(day_ts[-1]), 0.0])
-    return changes
+    midnight = (int(day_ts[0]) // 86_400_000 + 1) * 86_400_000
+    return decided_changes(
+        day_ts,
+        day_pos,
+        bar_ms=bar_ms,
+        qty=qty if notional_usd is None else None,
+        notional_usd=notional_usd,
+        close=day_close,
+        flat_at=midnight - bar_ms,
+    )

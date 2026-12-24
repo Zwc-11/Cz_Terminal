@@ -310,6 +310,7 @@ def main() -> None:
                     score_kind=cfg.score_kind,
                     qty=cfg.qty,
                     stop_loss_pct=float(stop_loss_overrides[cfg.name]),
+                    notional_usd=cfg.notional_usd,
                 )
     if args.strategies:
         selected = set(args.strategies)
@@ -554,6 +555,7 @@ def main() -> None:
                 min_day_trade_coverage=float(np.clip(args.min_day_trade_coverage, 0.0, 1.0)),
                 directions=direction_candidates,
                 optimize_target=str(args.optimize_target),
+                bars_per_day=int(round(bars_per_day)),
             )
             pos_to_trade = _apply_macro_bias_postfilter(
                 position=wf["position"],

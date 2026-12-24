@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, Sequence, Tuple
 
 import json
 import sys
@@ -11,6 +11,7 @@ import sys
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LassoCV
+from sklearn.model_selection import TimeSeriesSplit
 from sklearn.preprocessing import StandardScaler
 
 def _find_repo_root() -> Path:
@@ -25,9 +26,14 @@ REPO_ROOT = _find_repo_root()
 BACKEND_SRC = REPO_ROOT / "backend" / "py" / "src"
 if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
+BACKTESTING_ROOT = Path(__file__).resolve().parents[2]
+if str(BACKTESTING_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKTESTING_ROOT))
 
 from bmxbt.api_helpers import load_market_bars  # noqa: E402
 from bmxbt.config import load_settings  # noqa: E402
+from bmxbt.utils import parse_tf_to_ms  # noqa: E402
+from common.schedule import decided_changes  # noqa: E402
 
 
 @dataclass
@@ -147,6 +153,7 @@ def build_signals(
     artifacts_dir: Path,
     bar_tf: str = "5m",
     qty: float = 0.02,
+    notional_usd: float | None = None,
     fee: float = 0.0002,
     stop_loss_pct: float = 0.08,
     direction: float = 1.0,
@@ -174,10 +181,13 @@ def build_signals(
     test_start_ms, _ = day_bounds_ms(test_start)
     _, test_end_ms = day_bounds_ms(test_end)
 
-    valid = factors.drop(columns=["target_next"]).notnull().all(axis=1) & factors["target_next"].notnull()
+    bar_ms = parse_tf_to_ms(bar_tf)
+    known = factors.drop(columns=["target_next"]).notnull().all(axis=1)
+    # A label reaches one bar ahead: rows whose label ends inside the test period are not for training.
+    resolved = factors["target_next"].notnull() & (df["ts"] + 2 * bar_ms <= test_start_ms)
 
-    train_mask = (df["ts"] >= train_start_ms) & (df["ts"] <= train_end_ms) & valid
-    test_mask = (df["ts"] >= test_start_ms) & (df["ts"] <= test_end_ms) & valid
+    train_mask = (df["ts"] >= train_start_ms) & (df["ts"] <= train_end_ms) & known & resolved
+    test_mask = (df["ts"] >= test_start_ms) & (df["ts"] <= test_end_ms) & known
 
     feat_cols = [c for c in factors.columns if c != "target_next"]
     X_train = factors.loc[train_mask, feat_cols].to_numpy(dtype=float)
@@ -189,7 +199,8 @@ def build_signals(
     scaler = StandardScaler()
     X_train_s = scaler.fit_transform(X_train)
 
-    model = LassoCV(cv=5, random_state=42, alphas=100, max_iter=10000)
+    # Validated on later data than it was fitted on, one bar apart.
+    model = LassoCV(cv=TimeSeriesSplit(n_splits=5, gap=1), random_state=42, alphas=100, max_iter=10000)
     model.fit(X_train_s, y_train)
 
     pred_train = model.predict(X_train_s)
@@ -203,7 +214,7 @@ def build_signals(
     )
 
     X_test = factors.loc[test_mask, feat_cols].to_numpy(dtype=float)
-    y_test = factors.loc[test_mask, "target_next"].to_numpy(dtype=float)
+    y_test = factors.loc[test_mask, "target_next"].fillna(0.0).to_numpy(dtype=float)
     pred_test = model.predict(scaler.transform(X_test))
     test_ts = df.loc[test_mask, "ts"].astype(int).to_list()
 
@@ -211,16 +222,15 @@ def build_signals(
     pos = _apply_min_hold(sig, min_hold_bars=min_hold_bars)
     test_sharpe, test_pnl = _score_positions(y_test, pos, fee=fee, ann=ann)
 
-    changes: List[List[float]] = []
-    last_target = 0.0
-    for ts, s in zip(test_ts, pos):
-        target = float(qty * s)
-        if target != last_target:
-            changes.append([int(ts), float(target)])
-            last_target = target
-
-    if test_ts and last_target != 0.0:
-        changes.append([int(test_ts[-1]), 0.0])
+    changes = decided_changes(
+        test_ts,
+        pos,
+        bar_ms=bar_ms,
+        qty=qty if notional_usd is None else None,
+        notional_usd=notional_usd,
+        close=df.loc[test_mask, "close"].to_numpy(dtype=float),
+        flat_at=test_end_ms + 1 - bar_ms,
+    )
 
     nonzero = {k: float(v) for k, v in zip(feat_cols, model.coef_) if abs(v) > 1e-12}
 

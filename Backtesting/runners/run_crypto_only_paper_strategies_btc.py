@@ -30,7 +30,6 @@ BACKTESTING_ROOT = THIS_DIR.parent
 if str(BACKTESTING_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKTESTING_ROOT))
 
-from common.replay_runner import run_replay_with_source
 from quality_full_dataset.reporting import _advanced_stats, _to_signal_changes
 from quality_full_dataset.shared import (
     RESULTS_DIR,
@@ -46,7 +45,6 @@ if str(BACKEND_SRC) not in sys.path:
     sys.path.insert(0, str(BACKEND_SRC))
 
 from bmxbt.config import load_settings  # noqa: E402
-from bmxbt.engine.replay.bin_writer import build_event_bin_ms  # noqa: E402
 from bmxbt.engine.replay.engine import build_trades_from_fills  # noqa: E402
 from bmxbt.engine.replay.metrics import compute_replay_metrics  # noqa: E402
 from bmxbt.engine.replay.models import Fill  # noqa: E402
@@ -75,7 +73,7 @@ def _summary_row(
     *,
     symbol: str,
     bar_interval: str,
-    qty: float,
+    notional_usd: float,
     paper: str,
     result: Dict[str, Any],
     result_path: Path,
@@ -89,7 +87,7 @@ def _summary_row(
         "paper": paper,
         "symbol": symbol,
         "bar_interval": bar_interval,
-        "qty": float(qty),
+        "notional_usd": float(notional_usd),
         "total_return": float(metrics.get("total_return", 0.0)),
         "sharpe": float(metrics.get("sharpe", 0.0)),
         "max_drawdown": float(metrics.get("max_drawdown", 0.0)),
@@ -300,6 +298,7 @@ def _run_agg_trade_signal_replay(
     day_keys = pd.to_datetime(bar_ts, unit="ms", utc=True).strftime("%Y-%m-%d")
     unique_days = pd.Index(day_keys).unique().tolist()
 
+    bar_ms = parse_tf_to_ms(bar_interval)
     pending_idx = 0
     fills: List[Dict[str, Any]] = []
     events_processed = 0
@@ -364,7 +363,8 @@ def _run_agg_trade_signal_replay(
     positions: List[Dict[str, Any]] = []
     fill_idx = 0
     for ts, close in zip(bar_ts, bar_close):
-        while fill_idx < len(blotter_rows) and int(blotter_rows[fill_idx]["ts"]) <= int(ts):
+        # The row is the value at the close of this bar, so it counts every fill inside it.
+        while fill_idx < len(blotter_rows) and int(blotter_rows[fill_idx]["ts"]) < int(ts) + bar_ms:
             row = blotter_rows[fill_idx]
             side = 1 if str(row.get("side", "")).upper() == "BUY" else -1
             fill = Fill(
@@ -511,6 +511,7 @@ def _run_cpp_signal_replay(
 
     env = os.environ.copy()
     env["BMXBT_SIGNAL_CHANGES_FILE"] = str(signal_changes_path.resolve())
+    env["BMXBT_BAR_INTERVAL_MS"] = str(parse_tf_to_ms(bar_interval))
     cmd = [
         str(cpp_engine),
         "--input",
@@ -653,10 +654,9 @@ def main() -> None:
         bars = _load_bars(symbol, tf, start_day, end_day)
         if bars.empty:
             continue
-        ref_price = float(pd.to_numeric(bars["close"], errors="coerce").quantile(0.95))
-        if not np.isfinite(ref_price) or ref_price <= 0.0:
-            ref_price = float(pd.to_numeric(bars["close"], errors="coerce").median())
-        qty = float(args.max_notional_usd / max(ref_price, 1.0))
+        # Positions are lagged: the one held in a bar was decided at the close before it, and is
+        # sized by that close.
+        known_price = bars["close"].astype(float).shift(1).fillna(bars["open"].astype(float)).to_numpy()
 
         builds = build_crypto_only_paper_signals(bars, tf=str(tf))
         for build in builds:
@@ -664,7 +664,8 @@ def main() -> None:
             signal_changes = _to_signal_changes(
                 pd.to_numeric(bars["ts"], errors="coerce").to_numpy(dtype=np.int64),
                 np.asarray(build.position, dtype=float),
-                qty=float(qty),
+                notional_usd=float(args.max_notional_usd),
+                known_price=known_price,
             )
             out = _run_agg_trade_signal_replay(
                 strategy_name=build.name,
@@ -698,8 +699,6 @@ def main() -> None:
                 "bar_interval": tf,
                 "start": start_ts,
                 "end": end_ts,
-                "qty": float(qty),
-                "reference_price_p95": float(ref_price),
                 "max_notional_usd": float(args.max_notional_usd),
                 "execution": execution,
                 "signal_change_count": int(len(signal_changes)),
@@ -714,7 +713,7 @@ def main() -> None:
             row = _summary_row(
                 symbol=symbol,
                 bar_interval=str(tf),
-                qty=float(qty),
+                notional_usd=float(args.max_notional_usd),
                 paper=build.paper,
                 result=result_payload,
                 result_path=result_path,

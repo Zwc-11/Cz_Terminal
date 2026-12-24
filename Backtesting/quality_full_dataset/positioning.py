@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from typing import Dict, Tuple
 import numpy as np
-from .features import _apply_shock_cooldown_to_signals, _entry_method_gates, _global_directional_gates
+from .features import (
+    _apply_shock_cooldown_to_signals,
+    _entry_method_gates,
+    _global_directional_gates,
+    _median_so_far,
+)
 from .quality_search import _apply_min_hold
 
 def _entry_quality_shields(
@@ -396,10 +401,9 @@ def _position_from_params(
                 + 0.85 * entry_context["trend_macro"]
                 + entry_context["ret_regime"]
             )
-            denom = float(np.nanmedian(np.abs(trend_anchor)))
-            if not np.isfinite(denom) or denom <= 1e-12:
-                denom = 1e-12
-            scale = float(np.nanmedian(np.abs(score_dir)) / denom) if np.nanmedian(np.abs(score_dir)) > 0 else 1.0
+            # Both scales as they stood at each bar: later bars of the same day are the future.
+            usual_score = _median_so_far(np.abs(score_dir), floor=0.0)
+            scale = np.where(usual_score > 0.0, usual_score / _median_so_far(np.abs(trend_anchor)), 1.0)
             score_dir = trend_anchor * scale
             long_gate, short_gate = _entry_method_gates(
                 score_dir=score_dir,

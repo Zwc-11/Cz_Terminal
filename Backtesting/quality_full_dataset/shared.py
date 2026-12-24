@@ -64,6 +64,7 @@ class StrategyConfig:
     score_kind: str
     qty: float
     stop_loss_pct: float | None
+    notional_usd: float | None = None  # if set, qty is recomputed from the price of each decision
 
 
 @dataclass
@@ -260,15 +261,17 @@ def _build_strategy_configs(
     lasso_notional_mult: float,
     include_research_copies: bool = False,
 ) -> Tuple[List[StrategyConfig], PositionSizingConfig]:
-    close_med = float(pd.to_numeric(bars["close"], errors="coerce").median())
-    if not np.isfinite(close_med) or close_med <= 0.0:
-        close_med = 1.0
+    # Only for display: the quantities at the first price. With a fixed notional every entry is
+    # sized by the price of the bar that decides it, not by a price from the whole history.
+    first_close = float(pd.to_numeric(bars["close"], errors="coerce").dropna().iloc[0])
+    if not np.isfinite(first_close) or first_close <= 0.0:
+        first_close = 1.0
 
     mode = str(sizing_mode).strip().lower()
     if mode == "fixed_notional":
-        micro_qty = float(base_notional_usd / close_med)
-        nn_qty = float((base_notional_usd * nn_notional_mult) / close_med)
-        lasso_qty = float((base_notional_usd * lasso_notional_mult) / close_med)
+        micro_qty = float(base_notional_usd / first_close)
+        nn_qty = float((base_notional_usd * nn_notional_mult) / first_close)
+        lasso_qty = float((base_notional_usd * lasso_notional_mult) / first_close)
     else:
         micro_qty = float(0.01 * leverage_multiplier)
         nn_qty = float(0.03 * leverage_multiplier)
@@ -311,9 +314,12 @@ def _build_strategy_configs(
                 ),
             ]
         )
+    if mode == "fixed_notional":
+        for cfg in cfgs:
+            cfg.notional_usd = cfg.qty * first_close
     sizing = PositionSizingConfig(
         mode=mode,
-        reference_price=float(close_med),
+        reference_price=float(first_close),
         base_notional_usd=float(base_notional_usd),
         nn_notional_mult=float(nn_notional_mult),
         lasso_notional_mult=float(lasso_notional_mult),
