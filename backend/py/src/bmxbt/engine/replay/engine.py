@@ -493,15 +493,16 @@ class MarketReplayEngine:
             self._bar_state["volume"] += trade.qty
             return None
         bar = self._bar_state
+        # After a gap the next trade belongs to its own interval, not to the one after the last.
         self._bar_state = {
-            "ts": self._next_bar_ts,
+            "ts": trade.ts - (trade.ts % self._bar_interval_ms),
             "open": trade.price,
             "high": trade.price,
             "low": trade.price,
             "close": trade.price,
             "volume": trade.qty,
         }
-        self._next_bar_ts += self._bar_interval_ms
+        self._next_bar_ts = self._bar_state["ts"] + self._bar_interval_ms
         return bar
 
     def _handle_event(self, event: object, emit: Optional[Callable[[Dict[str, Any]], None]]) -> None:

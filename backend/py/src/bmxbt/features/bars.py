@@ -15,7 +15,19 @@ from bmxbt.utils import day_bounds_ms, parse_tf_to_ms, parse_datetime_range, to_
 logger = get_logger(__name__)
 
 
-def _bars_from_trades(df: pl.DataFrame, tf_ms: int, start_ms: int, end_ms: int) -> pl.DataFrame:
+def _bars_from_trades(
+    df: pl.DataFrame,
+    tf_ms: int,
+    start_ms: int,
+    end_ms: int,
+    previous_close: Optional[float] = None,
+) -> pl.DataFrame:
+    """One bar per interval. An interval without a trade stands still at the last price.
+
+    Before the first trade that is ``previous_close``, the last price of the day before. Without
+    one there is no price yet and no bar: filling the gap with the first trade that comes later
+    would show a strategy a price from its future.
+    """
     if df.is_empty():
         return pl.DataFrame(
             {
@@ -49,11 +61,11 @@ def _bars_from_trades(df: pl.DataFrame, tf_ms: int, start_ms: int, end_ms: int) 
     bars = full_index.join(active, on="bar_ts", how="left", coalesce=True)
     bars = bars.with_columns(
         [
-            pl.col("close").fill_null(strategy="forward").fill_null(strategy="backward"),
+            pl.col("close").fill_null(strategy="forward").fill_null(pl.lit(previous_close, pl.Float64)),
             pl.col("volume").fill_null(0.0),
             pl.col("trade_count").fill_null(0),
         ]
-    )
+    ).filter(pl.col("close").is_not_null())
     bars = bars.with_columns(
         [
             pl.when(pl.col("open").is_null()).then(pl.col("close")).otherwise(pl.col("open")).alias("open"),
@@ -103,7 +115,8 @@ def build_bars(
 ) -> None:
     base_tf_ms = parse_tf_to_ms(base_tf)
     tfs = [tf for tf in tfs if tf != base_tf]
-    partitions = list_lake_partitions(settings.lake_root, "aggTrades", symbol, year)
+    partitions = sorted(list_lake_partitions(settings.lake_root, "aggTrades", symbol, year))
+    previous_close: Optional[float] = None
     for partition in partitions:
         date_str = partition.name.split("date=")[-1]
         day = date.fromisoformat(date_str)
@@ -116,6 +129,7 @@ def build_bars(
             for tf in tfs
         }
         if base_exists and all(path.exists() for path in tf_paths.values()):
+            previous_close = _last_close(pl.read_parquet(base_path), previous_close)
             continue
         if base_exists:
             base_bars = pl.read_parquet(base_path)
@@ -125,7 +139,7 @@ def build_bars(
                 continue
             df = pl.read_parquet(parquet_paths)
             start_ms, end_ms = day_bounds_ms(day, base_tf_ms)
-            base_bars = _bars_from_trades(df, base_tf_ms, start_ms, end_ms)
+            base_bars = _bars_from_trades(df, base_tf_ms, start_ms, end_ms, previous_close)
             if base_tf_ms == 1000:
                 expected = 86_400_000 // base_tf_ms
                 if base_bars.height < int(expected * 0.9):
@@ -140,6 +154,7 @@ def build_bars(
                 base_tf,
                 base_bars.height,
             )
+        previous_close = _last_close(base_bars, previous_close)
         for tf in tfs:
             tf_path = tf_paths[tf]
             if tf_path.exists():
@@ -154,6 +169,10 @@ def build_bars(
                 tf,
                 resampled.height,
             )
+
+
+def _last_close(bars: pl.DataFrame, otherwise: Optional[float]) -> Optional[float]:
+    return otherwise if bars.is_empty() else float(bars.sort("bar_ts").get_column("close")[-1])
 
 
 def load_bars_cache(

@@ -108,6 +108,7 @@ def collect_ma_periods(param_names: List[str], param_values: List[List[Any]]) ->
 
 def _run_ma_crossover_metrics(
     timestamps: List[int],
+    opens: List[float],
     closes: List[float],
     fast_period: int,
     slow_period: int,
@@ -139,7 +140,8 @@ def _run_ma_crossover_metrics(
     entry_ts = 0
 
     start_idx = max(fast_period, slow_period)
-    for i in range(start_idx, len(closes)):
+    # Decided on the close of bar i, traded at the open of bar i + 1.
+    for i in range(start_idx, len(closes) - 1):
         fast_val = fast_ma[i]
         slow_val = slow_ma[i]
         prev_fast = fast_ma[i - 1]
@@ -148,8 +150,8 @@ def _run_ma_crossover_metrics(
             continue
         if prev_fast is None or prev_slow is None:
             continue
-        price = closes[i]
-        ts = int(timestamps[i])
+        price = opens[i + 1]
+        ts = int(timestamps[i + 1])
 
         fast_crossed_above = prev_fast <= prev_slow and fast_val > slow_val
         fast_crossed_below = prev_fast >= prev_slow and fast_val < slow_val
@@ -293,6 +295,7 @@ def _combo_metrics(
     param_names: List[str],
     combo: Tuple[Any, ...],
     timestamps: List[int],
+    opens: List[float],
     closes: List[float],
     ma_cache: Optional[Dict[str, Dict[int, List[Optional[float]]]]],
     engine_mode: str,
@@ -307,6 +310,7 @@ def _combo_metrics(
     cache = ma_cache if engine_mode == "fast" else None
     return _run_ma_crossover_metrics(
         timestamps=timestamps,
+        opens=opens,
         closes=closes,
         fast_period=int(fast_period) if fast_period is not None else 20,
         slow_period=int(slow_period) if slow_period is not None else 50,
@@ -323,6 +327,7 @@ _WORKER_CTX: Dict[str, Any] = {}
 def _init_grid_worker(
     param_names: List[str],
     timestamps: List[int],
+    opens: List[float],
     closes: List[float],
     ma_cache: Optional[Dict[str, Dict[int, List[Optional[float]]]]],
     engine_mode: str,
@@ -334,6 +339,7 @@ def _init_grid_worker(
     _WORKER_CTX.update(
         param_names=param_names,
         timestamps=timestamps,
+        opens=opens,
         closes=closes,
         ma_cache=ma_cache,
         engine_mode=engine_mode,
@@ -349,6 +355,7 @@ def _run_combo_batch(indexed_combos: List[Tuple[int, Tuple[Any, ...]]]) -> List[
             ctx["param_names"],
             combo,
             ctx["timestamps"],
+            ctx["opens"],
             ctx["closes"],
             ctx["ma_cache"],
             ctx["engine_mode"],
@@ -362,6 +369,7 @@ def iter_grid_rows(
     param_names: List[str],
     param_values: List[List[Any]],
     timestamps: List[int],
+    opens: List[float],
     closes: List[float],
     ma_cache: Optional[Dict[str, Dict[int, List[Optional[float]]]]],
     engine_mode: str,
@@ -378,7 +386,7 @@ def iter_grid_rows(
     if total < _PARALLEL_MIN_COMBOS or max_workers <= 1:
         for idx, combo in combos:
             metrics = _combo_metrics(
-                param_names, combo, timestamps, closes, ma_cache, engine_mode, fees_bps
+                param_names, combo, timestamps, opens, closes, ma_cache, engine_mode, fees_bps
             )
             yield _build_combo_row(f"COMBO-{idx + 1}", param_names, combo, metrics)
         return
@@ -390,7 +398,7 @@ def iter_grid_rows(
     with ProcessPoolExecutor(
         max_workers=max_workers,
         initializer=_init_grid_worker,
-        initargs=(param_names, timestamps, closes, ma_cache, engine_mode, fees_bps),
+        initargs=(param_names, timestamps, opens, closes, ma_cache, engine_mode, fees_bps),
     ) as executor:
         for rows in executor.map(_run_combo_batch, chunks):
             for row in rows:
@@ -401,6 +409,7 @@ def iter_grid_batches(
     param_names: List[str],
     param_values: List[List[Any]],
     timestamps: List[int],
+    opens: List[float],
     closes: List[float],
     ma_cache: Optional[Dict[str, Dict[int, List[Optional[float]]]]],
     engine_mode: str,
@@ -422,6 +431,7 @@ def iter_grid_batches(
         param_names,
         param_values,
         timestamps,
+        opens,
         closes,
         ma_cache,
         engine_mode,

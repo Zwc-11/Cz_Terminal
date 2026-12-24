@@ -6,6 +6,7 @@ from typing import Callable, Iterable, List, Optional
 import polars as pl
 
 from bmxbt.execution.model import fill_market_order
+from bmxbt.research.future_blind import assert_orders_blind
 
 
 @dataclass(frozen=True)
@@ -95,8 +96,16 @@ def execute_orders(
     return fills
 
 
+def bar_interval(bars: pl.DataFrame) -> int:
+    """Length of a bar in the unit of ``bar_ts``; 1 when there is only one bar."""
+    gaps = bars.sort("bar_ts").get_column("bar_ts").diff().drop_nulls()
+    return max(int(gaps.min()), 1) if len(gaps) else 1
+
+
 def _equity_curve(bars: pl.DataFrame, fills: List[TradeFill]) -> pl.DataFrame:
+    """Value at the close of each bar, with every fill up to that close."""
     bars = bars.sort("bar_ts")
+    length = bar_interval(bars)
     fills_sorted = sorted(fills, key=lambda f: f.ts)
     position = 0.0
     cash = 0.0
@@ -104,7 +113,7 @@ def _equity_curve(bars: pl.DataFrame, fills: List[TradeFill]) -> pl.DataFrame:
     fill_idx = 0
     for row in bars.iter_rows(named=True):
         ts = int(row["bar_ts"])
-        while fill_idx < len(fills_sorted) and fills_sorted[fill_idx].ts <= ts:
+        while fill_idx < len(fills_sorted) and fills_sorted[fill_idx].ts < ts + length:
             fill = fills_sorted[fill_idx]
             position += fill.side * fill.qty
             cash -= fill.side * fill.qty * fill.price
@@ -159,9 +168,17 @@ def run_bar_backtest(
     strategy_fn: Optional[Callable[[pl.DataFrame, float], List[Order]]] = None,
     use_rust: bool = True,
 ) -> BacktestResult:
+    """Orders of a strategy on closed bars, filled at the first book at or after each order.
+
+    ``bar_ts`` is when a bar opens, so an order based on its close must carry a later ``ts``: the
+    close, ``bar_ts`` plus one interval. A strategy that dates it earlier, or uses the future in
+    any other way, is refused (``research.future_blind``).
+    """
     if strategy_fn is None:
-        strategy_fn = buy_and_hold_orders
-    orders = strategy_fn(bars, qty)
+        orders = buy_and_hold_orders(bars, qty)
+    else:
+        orders = strategy_fn(bars, qty)
+        assert_orders_blind(lambda known: strategy_fn(known, qty), bars, bar_interval(bars))
     fills = execute_orders(orders, book_df, depth_levels, fees_bps, use_rust=use_rust)
     equity = _equity_curve(bars, fills)
     trades = pl.DataFrame([fill.__dict__ for fill in fills]) if fills else pl.DataFrame()

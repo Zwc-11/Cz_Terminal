@@ -6,7 +6,8 @@ the crossover of a fast (short-period) moving average and a slow (long-period)
 moving average.
 
 This implementation follows best practices for backtesting:
-- No lookahead bias: decisions use only data up to current bar close
+- No lookahead bias: decisions use only data up to current bar close, and trade at the
+  open of the next bar, the first price that can still be had
 - Explicit entry/exit timestamps
 - Clear signal generation with reasons
 """
@@ -107,6 +108,7 @@ def run_ma_crossover(
     # Extract close prices
     timestamps = bars.get_column("ts").to_list()
     closes = bars.get_column("close").to_list()
+    opens = bars.get_column("open").to_list()
     
     if len(closes) < slow_period + 1:
         return result  # Not enough data
@@ -121,10 +123,11 @@ def run_ma_crossover(
     entry_price = 0.0
     entry_ts = 0
     
-    # Generate signals - start after slow_period to have valid MAs
-    for i in range(slow_period, len(closes)):
-        ts = int(timestamps[i])
-        price = closes[i]
+    # Generate signals - start after slow_period to have valid MAs. The last bar has no next
+    # open, so a signal on it cannot trade any more.
+    for i in range(slow_period, len(closes) - 1):
+        ts = int(timestamps[i + 1])
+        price = opens[i + 1]
         fast_val = fast_ma[i]
         slow_val = slow_ma[i]
         prev_fast = fast_ma[i - 1]

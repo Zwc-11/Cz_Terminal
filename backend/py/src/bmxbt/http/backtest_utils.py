@@ -4,16 +4,20 @@ from typing import Dict, List, Optional
 
 import polars as pl
 
-from bmxbt.backtest.engine import Order, TradeFill
+from bmxbt.backtest.engine import Order, TradeFill, bar_interval
 
 
 def asof_price(bars: pl.DataFrame, ts: int) -> float:
+    """The last price known at ``ts``: the open of the bar that is running, or its close once the
+    bar is over. 0 before the first bar, when there is no price yet."""
     if bars.is_empty():
         return 0.0
-    ts_array = bars.get_column("bar_ts").to_numpy()
-    idx = int((ts_array <= ts).sum() - 1)
-    idx = max(idx, 0)
-    return float(bars.get_column("close")[idx])
+    opened = bars.get_column("bar_ts").to_numpy()
+    idx = int((opened <= ts).sum() - 1)
+    if idx < 0:
+        return 0.0
+    over = ts >= int(opened[idx]) + bar_interval(bars) - 1 and len(bars) > 1
+    return float(bars.get_column("close" if over else "open")[idx])
 
 
 def build_orders(bars: pl.DataFrame, qty: float, tf_ms: int, timing: str) -> List[Order]:
@@ -67,6 +71,7 @@ def equity_and_positions(
     fills: List[TradeFill],
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     bars = bars.sort("bar_ts")
+    length = bar_interval(bars)
     fills_sorted = sorted(fills, key=lambda fill: fill.ts)
     position = 0.0
     avg_price = 0.0
@@ -76,7 +81,7 @@ def equity_and_positions(
     fill_idx = 0
     for row in bars.iter_rows(named=True):
         ts = int(row["bar_ts"])
-        while fill_idx < len(fills_sorted) and fills_sorted[fill_idx].ts <= ts:
+        while fill_idx < len(fills_sorted) and fills_sorted[fill_idx].ts < ts + length:
             fill = fills_sorted[fill_idx]
             new_position = position + fill.side * fill.qty
             if position == 0 or (position > 0 and fill.side > 0) or (position < 0 and fill.side < 0):

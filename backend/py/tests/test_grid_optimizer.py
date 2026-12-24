@@ -22,6 +22,7 @@ def _run(max_workers: int):
             ["fast_period", "slow_period"],
             [[5, 10, 15, 20], [30, 40]],
             timestamps,
+            [closes[0], *closes[:-1]],
             closes,
             cache,
             "fast",

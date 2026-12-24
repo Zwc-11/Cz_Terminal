@@ -62,8 +62,9 @@ def optimize_grid(request: OptimizationRequest) -> ApiResponse[OptimizationRespo
         raise HTTPException(status_code=404, detail="Bars not found for optimization range")
 
     timestamps = bars_df.get_column("ts").to_list() if "ts" in bars_df.columns else []
+    opens = bars_df.get_column("open").to_list() if "open" in bars_df.columns else []
     closes = bars_df.get_column("close").to_list() if "close" in bars_df.columns else []
-    if not timestamps or not closes:
+    if not timestamps or not opens or not closes:
         raise HTTPException(status_code=400, detail="Bars missing required columns")
 
     engine_mode = normalize_engine_mode(request.engine_mode)
@@ -82,6 +83,7 @@ def optimize_grid(request: OptimizationRequest) -> ApiResponse[OptimizationRespo
         param_names,
         param_values,
         timestamps,
+        opens,
         closes,
         ma_cache,
         engine_mode,
@@ -143,8 +145,9 @@ def optimize_grid_stream_impl(request: OptimizationRequest) -> StreamingResponse
         raise HTTPException(status_code=404, detail="Bars not found for optimization range")
 
     timestamps = bars_df.get_column("ts").to_list() if "ts" in bars_df.columns else []
+    opens = bars_df.get_column("open").to_list() if "open" in bars_df.columns else []
     closes = bars_df.get_column("close").to_list() if "close" in bars_df.columns else []
-    if not timestamps or not closes:
+    if not timestamps or not opens or not closes:
         raise HTTPException(status_code=400, detail="Bars missing required columns")
 
     engine_mode = normalize_engine_mode(request.engine_mode)
@@ -166,6 +169,7 @@ def optimize_grid_stream_impl(request: OptimizationRequest) -> StreamingResponse
                 param_names,
                 param_values,
                 timestamps,
+                opens,
                 closes,
                 ma_cache,
                 engine_mode,
