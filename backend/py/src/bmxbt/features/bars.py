@@ -73,7 +73,9 @@ def _bars_from_trades(
             pl.when(pl.col("low").is_null()).then(pl.col("close")).otherwise(pl.col("low")).alias("low"),
         ]
     )
-    return bars
+    # Bars before the first trade have no price yet. They used to be filled with the first later
+    # price, which put a future price into the past.
+    return bars.filter(pl.col("close").is_not_null())
 
 
 def _resample_bars(df: pl.DataFrame, tf_ms: int) -> pl.DataFrame:

@@ -203,7 +203,7 @@ def _run_ma_crossover_metrics(
     equity_points = _equity_points_from_trades(trades)
     total_return = _total_return_pct(equity_points)
     max_drawdown = _max_drawdown_pct(equity_points)
-    sharpe = _sharpe_from_equity(equity_points)
+    sharpe = _sharpe_from_equity(_daily_equity_points(trades, timestamps))
 
     return {
         "sharpe": round(float(sharpe), 4),
@@ -231,6 +231,24 @@ def _equity_points_from_trades(trades: List[Dict[str, Any]]) -> List[float]:
     for trade in trades:
         equity += float(trade.get("pnl", 0.0)) - float(trade.get("fees", 0.0))
         points.append(equity)
+    return points
+
+
+def _daily_equity_points(trades: List[Dict[str, Any]], timestamps: List[int]) -> List[float]:
+    """Equity at the end of every UTC day of the data, days without a trade included. The Sharpe
+    ratio is annualized with sqrt(365), which is only right for one point per day."""
+    if not timestamps:
+        return [100_000.0]
+    day_ms = 86_400_000
+    first, last = int(timestamps[0]) // day_ms, int(timestamps[-1]) // day_ms
+    made = [0.0] * (last - first + 1)
+    for trade in trades:
+        made[int(trade["exit_ts"]) // day_ms - first] += float(trade.get("pnl", 0.0)) - float(
+            trade.get("fees", 0.0)
+        )
+    points = [100_000.0]
+    for value in made:
+        points.append(points[-1] + value)
     return points
 
 

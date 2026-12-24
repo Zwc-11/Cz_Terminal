@@ -49,6 +49,17 @@ def _daily_equity(equity: pl.DataFrame) -> pl.Series:
     return daily.get_column("equity")
 
 
+def daily_returns_of(ts: List[int], equity: List[float]) -> List[float]:
+    """Return of every UTC day of an equity curve, whatever the spacing of its points."""
+    last: Dict[int, float] = {}
+    for when, value in zip(ts, equity):
+        last[int(when) // _MS_PER_DAY] = float(value)
+    values = [last[day] for day in sorted(last)]
+    if equity:
+        values.insert(0, float(equity[0]))
+    return [b / a - 1.0 for a, b in zip(values, values[1:]) if a > 0]
+
+
 def _empty_metrics() -> Dict[str, float]:
     return {
         "total_return": 0.0,

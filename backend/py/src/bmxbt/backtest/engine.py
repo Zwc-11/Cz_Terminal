@@ -200,9 +200,16 @@ def run_event_backtest(
     qty: float,
     strategy_fn: Callable[[pl.DataFrame, float], List[Order]],
     use_rust: bool = True,
+    latency_ms: int = 1,
 ) -> BacktestResult:
+    """Like `run_bar_backtest`, for single trades. A trade is known at its own ``ts``; an order that
+    answers it reaches the market ``latency_ms`` later."""
+    events = events.sort("ts")
     orders = strategy_fn(events, qty)
-    fills = execute_orders(orders, book_df, depth_levels, fees_bps, use_rust=use_rust)
+    assert_orders_blind(lambda known: strategy_fn(known, qty), events, 0, "ts")
+    fills = execute_orders(
+        orders, book_df, depth_levels, fees_bps, use_rust=use_rust, latency_ms=latency_ms
+    )
     equity = _event_equity_curve(events, fills)
     trades = pl.DataFrame([fill.__dict__ for fill in fills]) if fills else pl.DataFrame()
     summary = {

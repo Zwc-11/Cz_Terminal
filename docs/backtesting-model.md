@@ -32,11 +32,14 @@ These had a view of the future and have to be run again before anyone relies on 
 | `nn_trading` | training labels up to 12 bars into the test period |
 | every run with a notional size | the median or 95th percentile price of the whole period, as size |
 | moving averages in the UI and the optimizer | filled at the close that gave the signal |
+| bar replay in the UI | filled market orders at the close that gave the signal, limit orders at any price |
+| `run_dynamic_grid`, `run_vol_managed_momentum_reduced` | reported the best grid and the best variant of the period |
+| `run_paper_strategies` | reported the setting that traded most in the test window, without fees |
 
 Cached bars built before that date can start a day with a price from later that day. Rebuild them with
-`overwrite`. In-sample modes, the best grid of `run_dynamic_grid`, the best variant of the momentum
-run and the tuned windows of `run_paper_strategies.py` are picked after seeing the results: they
-describe the past and are not a forecast.
+`overwrite`. The dynamic grid now reports equal shares in all grids, the momentum run its middle
+variant, `run_paper_strategies` its first candidate. The in-sample modes still pick after seeing the
+results: they describe the past and are not a forecast.
 
 ## Slippage and Fees
 - Slippage is modeled as either depth-based or a simple bps adjustment.
@@ -53,6 +56,9 @@ The engine reports:
 - Max drawdown
 - Profit factor
 - Win rate
+
+The yearly Sharpe ratio is made of daily returns, days without a trade included, whatever the length
+of the bars.
 
 ## Determinism
 Runs are deterministic when the `seed` in `shared/config/config.yaml` is fixed. The API sets the RNG seed at startup for reproducible optimization grids.

@@ -443,7 +443,7 @@ class ExecutionEngine:
         return ExecutionReport(fills=fills, updated_orders=activated)
 
     def active_orders(self) -> Iterable[Order]:
-        return [order for order in self.orders.values() if order.status in _ACTIVE_STATUSES]
+        return self._open_orders(OrderType.MARKET) + self._open_orders(OrderType.LIMIT)
 
     def cancel_all_orders(self, ts: int) -> int:
         cancelled = 0

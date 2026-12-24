@@ -15,7 +15,7 @@ from bmxbt.engine.replay.execution import ExecutionEngine
 from bmxbt.engine.replay.market_state import BookLevel, MarketState
 from bmxbt.engine.replay.models import FillModel, OrderStatus, OrderType, ReplayConfig, TradeEvent
 from bmxbt.features.bars import _bars_from_trades
-from bmxbt.http.backtest_utils import asof_price, equity_and_positions, fills_from_price
+from bmxbt.http.backtest_utils import equity_and_positions, fill_price_at, fills_from_price
 from bmxbt.research.future_blind import Frame, FutureUsed, assert_blind
 
 MINUTE = 60_000
@@ -161,12 +161,10 @@ def test_a_price_is_the_open_while_the_bar_runs_and_the_close_once_it_is_over() 
     b = bars(3)
     first = b.row(0, named=True)
     second = b.row(1, named=True)
-    assert asof_price(b, -1) == 0.0  # before any price existed
-    assert asof_price(b, 0) == first["open"]
-    assert asof_price(b, MINUTE - 1) == first["close"]
-    assert asof_price(b, MINUTE) == second["open"]
-    assert asof_price(b, MINUTE + 5) == second["open"]
-    (fill,) = fills_from_price([Order(MINUTE, 1, 1.0)], b, 0.0, "none", 0.0)
+    assert fill_price_at(b, 0, MINUTE) == first["open"]
+    assert fill_price_at(b, MINUTE - 1, MINUTE) == first["close"]
+    assert fill_price_at(b, MINUTE, MINUTE) == second["open"]
+    (fill,) = fills_from_price([Order(MINUTE, 1, 1.0)], b, 0.0, "none", 0.0, MINUTE)
     assert fill.price == second["open"]
 
 

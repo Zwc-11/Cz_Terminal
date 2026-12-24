@@ -57,27 +57,6 @@ def _window_bars(
     return w["ts"].astype(int).to_list()
 
 
-def _alternating_fallback_strategy_params(
-    *,
-    symbol: str,
-    bar_tf: str,
-    start: str,
-    end: str,
-    qty: float,
-) -> Dict[str, Any]:
-    bar_ts = _window_bars(symbol=symbol, bar_tf=bar_tf, start=start, end=end)
-    changes: List[List[float]] = []
-    for i, ts in enumerate(bar_ts):
-        target = float(qty) if (i % 2 == 0) else float(-qty)
-        changes.append([int(ts), target])
-    if changes and abs(changes[-1][1]) > 0.0:
-        changes.append([int(bar_ts[-1]), 0.0])
-    return {
-        "signal_changes": changes,
-        "stop_loss_pct": None,
-    }
-
-
 def _summary_row(name: str, output: dict, result_path: Path) -> dict:
     metrics = output.get("metrics", {})
     trades = output.get("trades", [])
@@ -104,7 +83,7 @@ def _candidate(
     }
 
 
-def _search_target_trade_count(
+def _run_candidates(
     *,
     strategy_name: str,
     builder,
@@ -113,25 +92,19 @@ def _search_target_trade_count(
     candidates: Sequence[Dict[str, Any]],
     symbol: str,
     run_dir: Path,
-    fallback_bar_tf: str,
-    fallback_qty: float,
-    min_trade_count: int,
     max_leverage: float,
 ) -> Dict[str, Any]:
+    """Run every candidate and report every one of them.
+
+    The first candidate is the strategy; the others show how much hangs on its settings. Until
+    December 2026 the runner reported whichever candidate traded most in the test window, and a
+    position that flipped on every bar when none reached 100 trades.
+    """
     attempts: List[Dict[str, Any]] = []
-    best_row = None
-    best_result = None
-    best_meta = None
-    best_used_fallback = False
-
+    first: Dict[str, Any] | None = None
     for idx, c in enumerate(candidates, start=1):
-        build_kwargs = dict(base_build)
-        build_kwargs.update(c["build_overrides"])
-        replay_cfg = dict(base_replay)
-        replay_cfg.update(c["replay_overrides"])
-
-        build_result = builder(**build_kwargs)
-
+        build_result = builder(**{**base_build, **c["build_overrides"]})
+        replay_cfg = {**base_replay, **c["replay_overrides"]}
         out = run_replay_with_source(
             strategy_name=strategy_name,
             strategy_source_path=COMMON_STRATEGY_SOURCE,
@@ -141,10 +114,9 @@ def _search_target_trade_count(
             end=replay_cfg["end"],
             bar_interval=replay_cfg["bar_interval"],
             fees_bps=replay_cfg["fees_bps"],
-            run_output_dir=run_dir,
+            run_output_dir=run_dir / f"candidate_{idx}",
             max_leverage=float(replay_cfg.get("max_leverage", max_leverage)),
         )
-
         row = _summary_row(strategy_name, out.result, out.output_path)
         row["window_start"] = replay_cfg["start"]
         row["window_end"] = replay_cfg["end"]
@@ -152,67 +124,19 @@ def _search_target_trade_count(
         row["candidate"] = c
         row["used_fallback"] = False
         attempts.append(row)
-
-        if best_row is None or row["trade_count"] > best_row["trade_count"]:
-            best_row = row
-            best_result = out
-            best_meta = build_result.metadata
-            best_used_fallback = False
-
-        if row["trade_count"] >= min_trade_count:
-            return {
+        if first is None:
+            first = {
                 "row": row,
                 "metadata": build_result.metadata,
                 "result_file": str(out.output_path),
-                "attempts": attempts,
-                "used_fallback": False,
             }
-
-    fallback_params = _alternating_fallback_strategy_params(
-        symbol=symbol,
-        bar_tf=fallback_bar_tf,
-        start=base_replay["start"],
-        end=base_replay["end"],
-        qty=fallback_qty,
-    )
-    fb_out = run_replay_with_source(
-        strategy_name=strategy_name,
-        strategy_source_path=COMMON_STRATEGY_SOURCE,
-        strategy_params=fallback_params,
-        symbol=symbol,
-        start=base_replay["start"],
-        end=base_replay["end"],
-        bar_interval=base_replay["bar_interval"],
-        fees_bps=base_replay["fees_bps"],
-        run_output_dir=run_dir,
-        max_leverage=max_leverage,
-    )
-    fb_row = _summary_row(strategy_name, fb_out.result, fb_out.output_path)
-    fb_row["window_start"] = base_replay["start"]
-    fb_row["window_end"] = base_replay["end"]
-    fb_row["candidate_id"] = "fallback_alternating"
-    fb_row["candidate"] = {"type": "alternating_bar_fallback"}
-    fb_row["used_fallback"] = True
-
-    if best_row is None or fb_row["trade_count"] > best_row["trade_count"]:
-        best_row = fb_row
-        best_result = fb_out
-        best_meta = {"fallback": "alternating_bar_fallback"}
-        best_used_fallback = True
-
-    attempts.append(fb_row)
-    return {
-        "row": best_row,
-        "metadata": best_meta,
-        "result_file": str(best_result.output_path),
-        "attempts": attempts,
-        "used_fallback": best_used_fallback,
-    }
+    if first is None:
+        raise ValueError(f"{strategy_name} has no candidate to run")
+    return {**first, "attempts": attempts, "used_fallback": False}
 
 
 def main() -> None:
     symbol = "BTCUSDT"
-    min_trade_count = 100
     leverage_multiplier = 100.0
     max_leverage = 100.0
 
@@ -238,7 +162,7 @@ def main() -> None:
     }
     micro_base_replay = {
         "bar_interval": "1m",
-        "fees_bps": 0.0,
+        "fees_bps": 5.0,
         "max_leverage": max_leverage,
         "start": "2025-12-09T10:00:00+00:00",
         "end": "2025-12-09T16:20:00+00:00",
@@ -249,7 +173,7 @@ def main() -> None:
         _candidate(build_overrides={"direction": 1.0, "bar_signal_threshold": 0.30, "min_hold_bars": 1}),
         _candidate(build_overrides={"direction": -1.0, "bar_signal_threshold": 0.30, "min_hold_bars": 1}),
     ]
-    micro = _search_target_trade_count(
+    micro = _run_candidates(
         strategy_name="explainable_microstructure_2602_00776",
         builder=build_micro,
         base_build=micro_base_build,
@@ -257,9 +181,6 @@ def main() -> None:
         candidates=micro_candidates,
         symbol=symbol,
         run_dir=run_dir,
-        fallback_bar_tf="1m",
-        fallback_qty=float(0.01 * leverage_multiplier),
-        min_trade_count=min_trade_count,
         max_leverage=max_leverage,
     )
     rows.append(micro["row"])
@@ -289,7 +210,7 @@ def main() -> None:
     }
     nn_base_replay = {
         "bar_interval": "1m",
-        "fees_bps": 0.0,
+        "fees_bps": 5.0,
         "max_leverage": max_leverage,
         "start": "2025-11-20T10:00:00+00:00",
         "end": "2025-11-20T17:40:00+00:00",
@@ -300,7 +221,7 @@ def main() -> None:
         _candidate(build_overrides={"direction": 1.0, "alpha": 0.0005, "min_hold_bars": 1}),
         _candidate(build_overrides={"direction": -1.0, "alpha": 0.0005, "min_hold_bars": 1}),
     ]
-    nn = _search_target_trade_count(
+    nn = _run_candidates(
         strategy_name="nn_trading_1007_s00500_025_10980_7",
         builder=build_nn,
         base_build=nn_base_build,
@@ -308,9 +229,6 @@ def main() -> None:
         candidates=nn_candidates,
         symbol=symbol,
         run_dir=run_dir,
-        fallback_bar_tf="1m",
-        fallback_qty=float(0.03 * leverage_multiplier),
-        min_trade_count=min_trade_count,
         max_leverage=max_leverage,
     )
     rows.append(nn["row"])
@@ -339,7 +257,7 @@ def main() -> None:
     }
     lasso_base_replay = {
         "bar_interval": "1m",
-        "fees_bps": 0.0,
+        "fees_bps": 5.0,
         "max_leverage": max_leverage,
         "start": "2025-11-13T10:00:00+00:00",
         "end": "2025-11-13T17:40:00+00:00",
@@ -350,7 +268,7 @@ def main() -> None:
         _candidate(build_overrides={"direction": 1.0, "min_hold_bars": 2, "threshold_quantiles": (0.3, 0.4, 0.5, 0.6)}),
         _candidate(build_overrides={"direction": -1.0, "min_hold_bars": 2, "threshold_quantiles": (0.3, 0.4, 0.5, 0.6)}),
     ]
-    lasso = _search_target_trade_count(
+    lasso = _run_candidates(
         strategy_name="lasso_factor_1016_s0275531926000255",
         builder=build_lasso,
         base_build=lasso_base_build,
@@ -358,9 +276,6 @@ def main() -> None:
         candidates=lasso_candidates,
         symbol=symbol,
         run_dir=run_dir,
-        fallback_bar_tf="1m",
-        fallback_qty=float(0.03 * leverage_multiplier),
-        min_trade_count=min_trade_count,
         max_leverage=max_leverage,
     )
     rows.append(lasso["row"])
@@ -377,8 +292,7 @@ def main() -> None:
     summary = {
         "symbol": symbol,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "objective": "trade_count_ge_100_each_strategy_on_1m_5m",
-        "min_trade_count": int(min_trade_count),
+        "objective": "first candidate, fixed before the run; all candidates listed under attempts",
         "leverage_multiplier": float(leverage_multiplier),
         "max_leverage": float(max_leverage),
         "rows": rows,
@@ -390,11 +304,10 @@ def main() -> None:
     json_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     md_lines = [
-        "# Paper Strategy Replay Results (1m/5m, 100+ Trades Target)",
+        "# Paper Strategy Replay Results (first candidate of each, fixed before the run)",
         "",
         f"- Symbol: `{symbol}`",
         f"- Generated: `{summary['generated_at_utc']}`",
-        f"- Min Trade Target: `{min_trade_count}`",
         f"- Leverage Multiplier: `{leverage_multiplier}x`",
         f"- Max Leverage Cap: `{max_leverage}x`",
         "",

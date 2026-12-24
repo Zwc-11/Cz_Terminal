@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from bmxbt.artifacts import compute_run_id, data_manifest_from_bars
-from bmxbt.backtest.metrics import annualized_sharpe_from_returns
+from bmxbt.backtest.metrics import annualized_sharpe_from_returns, daily_returns_of
 from bmxbt.api_helpers import load_market_bars
 from bmxbt.backtest.strategies import compute_strategy_metrics, run_ma_crossover
 from bmxbt.config import load_settings
@@ -57,13 +57,23 @@ def execute_strategy_run(request: StrategyRunRequest) -> StrategyRunData:
     equity = 100_000.0
     trade_idx = 0
     ts_col = "bar_ts" if "bar_ts" in bars_df.columns else "ts"
-    for row in bars_df.iter_rows(named=True):
+    # An open trade counts at every bar's close; otherwise drawdowns inside a trade stay hidden.
+    for row in bars_df.sort(ts_col).iter_rows(named=True):
         ts = int(row[ts_col])
         while trade_idx < len(result.trades) and result.trades[trade_idx]["exit_ts"] <= ts:
             trade = result.trades[trade_idx]
             equity += trade["pnl"] - trade["fees"]
             trade_idx += 1
-        equity_rows.append({"ts": ts, "equity": equity})
+        open_pnl = 0.0
+        if trade_idx < len(result.trades) and result.trades[trade_idx]["entry_ts"] <= ts:
+            trade = result.trades[trade_idx]
+            side = -1.0 if trade["side"] == "short" else 1.0
+            open_pnl = side * trade["qty"] * (float(row["close"]) - trade["entry"])
+        elif trade_idx >= len(result.trades) and result.position and result.entry_ts <= ts:
+            open_pnl = result.position * (float(row["close"]) - result.entry_price)
+        equity_rows.append({"ts": ts, "equity": equity + open_pnl})
+    if equity_rows:
+        equity = equity_rows[-1]["equity"]
 
     peak = 100_000.0
     for row in equity_rows:
@@ -74,12 +84,10 @@ def execute_strategy_run(request: StrategyRunRequest) -> StrategyRunData:
     max_drawdown = max((row["drawdown_pct"] for row in equity_rows), default=0.0)
     sharpe = 0.0
     if len(equity_rows) > 1:
-        returns = []
-        for idx in range(1, len(equity_rows)):
-            prev_eq = equity_rows[idx - 1]["equity"]
-            curr_eq = equity_rows[idx]["equity"]
-            if prev_eq > 0:
-                returns.append((curr_eq - prev_eq) / prev_eq)
+        # sqrt(365) belongs to daily returns; it used to be applied to returns per bar.
+        returns = daily_returns_of(
+            [row["ts"] for row in equity_rows], [row["equity"] for row in equity_rows]
+        )
         sharpe = annualized_sharpe_from_returns(returns)
 
     metrics["sharpe"] = round(sharpe, 2)

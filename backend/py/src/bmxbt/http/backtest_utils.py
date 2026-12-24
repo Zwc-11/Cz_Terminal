@@ -7,17 +7,24 @@ import polars as pl
 from bmxbt.backtest.engine import Order, TradeFill, bar_interval
 
 
-def asof_price(bars: pl.DataFrame, ts: int) -> float:
-    """The last price known at ``ts``: the open of the bar that is running, or its close once the
-    bar is over. 0 before the first bar, when there is no price yet."""
+def fill_price_at(bars: pl.DataFrame, ts: int, tf_ms: int) -> float:
+    """The first price an order dated ``ts`` could really get; 0.0 when there is none.
+
+    At a bar's open that is its open, at the bar's last millisecond its close. An order in between
+    waits for the next open: the bar's close is still ahead of it, and its open has passed. Until
+    December 2026 every order got the close of the bar it was dated in, so "next open" was filled
+    one whole bar later in price than in time.
+    """
     if bars.is_empty():
         return 0.0
-    opened = bars.get_column("bar_ts").to_numpy()
-    idx = int((opened <= ts).sum() - 1)
-    if idx < 0:
+    bars = bars.sort("bar_ts")
+    ts_array = bars.get_column("bar_ts").to_numpy()
+    idx = int((ts_array < ts).sum())  # first bar that opens at or after ts
+    if idx > 0 and ts == int(ts_array[idx - 1]) + tf_ms - 1:
+        return float(bars.get_column("close")[idx - 1])
+    if idx >= len(ts_array):
         return 0.0
-    over = ts >= int(opened[idx]) + bar_interval(bars) - 1 and len(bars) > 1
-    return float(bars.get_column("close" if over else "open")[idx])
+    return float(bars.get_column("open")[idx])
 
 
 def build_orders(bars: pl.DataFrame, qty: float, tf_ms: int, timing: str) -> List[Order]:
@@ -43,10 +50,11 @@ def fills_from_price(
     fees_bps: float,
     slippage_model: str,
     slippage_bps: float,
+    tf_ms: int,
 ) -> List[TradeFill]:
     fills: List[TradeFill] = []
     for order in orders:
-        px = asof_price(bars, order.ts)
+        px = fill_price_at(bars, order.ts, tf_ms)
         if px <= 0:
             continue
         if slippage_model == "bps" and slippage_bps > 0:

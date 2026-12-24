@@ -88,7 +88,12 @@ def _load_cached_bars(symbol: str, tf: str, start_day: str, end_day: str) -> pd.
 
 def _equity_metrics(equity: pd.Series, periods_per_year: float) -> Dict[str, float]:
     equity = equity.astype(float)
-    rets = equity.pct_change().replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    if periods_per_year > 365.0 and isinstance(equity.index, pd.DatetimeIndex):
+        # Risk is measured on days; on bars, a position marked once in a while looks riskless.
+        rets = equity.resample("1D").last().dropna().pct_change().dropna()
+        periods_per_year = 365.0
+    else:
+        rets = equity.pct_change().replace([np.inf, -np.inf], np.nan).fillna(0.0)
     total_return = float(equity.iloc[-1] / equity.iloc[0] - 1.0) if len(equity) else 0.0
     run_max = equity.cummax()
     dd = (equity / run_max) - 1.0
@@ -203,6 +208,7 @@ def run_dynamic_grid(
     lows = btc_1m["low"].to_numpy(dtype=float)
     highs = btc_1m["high"].to_numpy(dtype=float)
     closes = btc_1m["close"].to_numpy(dtype=float)
+    times = btc_1m["dt"].tolist()
 
     for grid_size in grid_sizes:
         for grid_numbers_half in grid_half_list:
@@ -220,7 +226,11 @@ def run_dynamic_grid(
             prev_close = initial_price
 
             for i in range(len(btc_1m)):
-                prices = [float(opens[i]), float(lows[i]), float(highs[i]), float(closes[i])]
+                # Only the shorter way through the bar is certain. Always going to the low first
+                # crossed grid lines twice in falling bars that may have been crossed once.
+                low_first = closes[i] >= opens[i]
+                turns = (lows[i], highs[i]) if low_first else (highs[i], lows[i])
+                prices = [float(opens[i]), float(turns[0]), float(turns[1]), float(closes[i])]
                 if i != 0:
                     prices[0] = prev_close
 
@@ -260,7 +270,9 @@ def run_dynamic_grid(
                         grid_levels, lower_bound, upper_bound, current_level = _reset_grid(initial_price, grid_size, grid_numbers_half)
 
                 prev_close = float(closes[i])
-                equity_curve.append((btc_1m["dt"].iloc[i], float(grid_principal + usdt + coin * closes[i])))
+                # Money paid in for a new grid is no profit.
+                worth = grid_principal + usdt + coin * closes[i] - (money_input - grid_principal)
+                equity_curve.append((times[i], float(worth)))
 
             close_price = float(closes[-1])
             usdt, coin = _settle_last_grid_segment(
@@ -277,7 +289,9 @@ def run_dynamic_grid(
             )
             final_value = usdt + coin * close_price
             eq = pd.Series([v for _, v in equity_curve], index=pd.DatetimeIndex([t for t, _ in equity_curve], tz="UTC"))
-            eq.iloc[-1] = final_value
+            eq.iloc[-1] = final_value - (money_input - grid_principal)
+            # Measured against all the money it asked for in the end, not against the first grid.
+            eq += money_input - grid_principal
             stats_map = _equity_metrics(eq, periods_per_year=365.0 * 24.0 * 60.0)
             elapsed_days = max((eq.index[-1] - eq.index[0]).total_seconds() / 86400.0, 1.0)
             irr = (float(final_value / money_input) ** (365.0 / elapsed_days)) - 1.0 if money_input > 0 else 0.0
@@ -297,24 +311,27 @@ def run_dynamic_grid(
                 }
             )
 
-    best = max(results, key=lambda item: item["final_value"])
+    # Every grid gets the same share. The best one of the period is only known afterwards; until
+    # December 2026 this runner reported that one.
+    equity = sum(item["equity"] for item in results) / len(results)
+    stats_map = _equity_metrics(equity, periods_per_year=365.0 * 24.0 * 60.0)
+    paid_in = sum(item["money_input"] for item in results)
     return {
         "strategy": "dynamic_grid_2506_11921_native",
         "paper": "Dynamic Grid Trading Strategy: From Zero Expectation to Market Outperformance (arXiv:2506.11921, 2025)",
         "mode": "native_bar_method_portability",
         "timeframe": "1m",
         "universe": ["BTCUSDT"],
-        "best": {k: v for k, v in best.items() if k != "equity"},
         "sweep": [{k: v for k, v in item.items() if k != "equity"} for item in results],
-        "equity": best["equity"],
-        "total_return": best["total_return"],
-        "sharpe": best["sharpe"],
-        "max_drawdown": best["max_drawdown"],
-        "trade_count": best["trade_count"],
+        "equity": equity,
+        "total_return": sum(item["final_value"] for item in results) / paid_in - 1.0,
+        "sharpe": stats_map["sharpe"],
+        "max_drawdown": stats_map["max_drawdown"],
+        "trade_count": sum(item["trade_count"] for item in results),
         "notes": [
+            f"Equal shares in all {len(results)} grids; the sweep lists each of them.",
             "Logic ported from the paper's public GitHub implementation.",
-            "The best grid of the sweep was picked after seeing all results: an in-sample choice, not a forecast.",
-            "Inside a minute the price is assumed to run open, low, high, close, which crosses the most levels.",
+            "Inside a minute the price is assumed to take the shorter way: first to the extreme behind it.",
             "Local run uses current BTCUSDT cached bars; symbol source should be treated as portability, not source-sample reproduction.",
         ],
     }
@@ -661,27 +678,26 @@ def run_vol_managed_momentum_reduced(
         equity = (1.0 + pd.Series([r for _, r in rows], index=idx)).cumprod() * 100_000.0
         variants[f"j{j}"] = {"equity": equity, **_equity_metrics(equity, periods_per_year=52.0), "trade_count": len(rows)}
 
-    best_key = max(variants, key=lambda key: variants[key]["total_return"])
-    best = variants[best_key]
+    chosen_key = "j8"  # the middle one, fixed beforehand; the best one is only known afterwards
+    chosen = variants[chosen_key]
     return {
         "strategy": "vol_managed_crypto_momentum_reduced_native",
         "paper": "Cryptocurrency momentum has (not) its moments (FMPM, 2025)",
         "mode": "reduced_universe_native_method",
         "timeframe": "weekly_from_daily",
         "universe": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
-        "best_variant": best_key,
+        "reported_variant": chosen_key,
         "variants": {k: {kk: vv for kk, vv in v.items() if kk != "equity"} for k, v in variants.items()},
-        "equity": best["equity"],
-        "trade_count": int(best["trade_count"]),
+        "equity": chosen["equity"],
+        "trade_count": int(chosen["trade_count"]),
         "selections": selections,
         "notes": [
             "Paper requires top-30 market-cap universe; local run is reduced to BTC/ETH/SOL only.",
             "Formation uses 30 calendar days, skips 1 day, holds for 1 week, and applies c=10 volatility scaling.",
-            "best_variant was picked after seeing all results: an in-sample choice, not a forecast.",
         ],
-        "total_return": best["total_return"],
-        "sharpe": best["sharpe"],
-        "max_drawdown": best["max_drawdown"],
+        "total_return": chosen["total_return"],
+        "sharpe": chosen["sharpe"],
+        "max_drawdown": chosen["max_drawdown"],
     }
 
 

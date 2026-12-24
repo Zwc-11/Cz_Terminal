@@ -75,12 +75,18 @@ def assert_blind(
                 )
 
 
-def assert_orders_blind(orders_of: Callable[[pl.DataFrame], list[Any]], bars: pl.DataFrame, bar_ms: int) -> None:
-    """The same for a function that turns polars bars, stamped by ``bar_ts``, into orders."""
-    bars = bars.sort("bar_ts")
+def assert_orders_blind(
+    orders_of: Callable[[pl.DataFrame], list[Any]],
+    bars: pl.DataFrame,
+    bar_ms: int,
+    stamp: str = "bar_ts",
+) -> None:
+    """The same for a function that turns polars rows into orders. A row is known ``bar_ms`` after
+    its ``stamp``: a bar at its close, a trade (0) at once."""
+    bars = bars.sort(stamp)
     if bars.height < 2:
         return
-    known_at = bars.get_column("bar_ts").to_numpy() + bar_ms
+    known_at = bars.get_column(stamp).to_numpy() + bar_ms
 
     def decide(frames: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
         orders = orders_of(pl.from_pandas(frames["bars"]))

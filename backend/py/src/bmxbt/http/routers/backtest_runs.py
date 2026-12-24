@@ -92,10 +92,14 @@ def create_run(request: RunRequest) -> ApiResponse[RunResponse]:
                 )
             else:
                 logger.warning("bookDepth data empty for range, falling back to price-based slippage")
-                fills = fills_from_price(orders, bars_df, request.fees_bps, "bps", request.slippage_bps)
+                fills = fills_from_price(
+                    orders, bars_df, request.fees_bps, "bps", request.slippage_bps, tf_ms
+                )
         else:
             logger.warning("bookDepth data not found for range, falling back to price-based slippage")
-            fills = fills_from_price(orders, bars_df, request.fees_bps, "bps", request.slippage_bps)
+            fills = fills_from_price(
+                    orders, bars_df, request.fees_bps, "bps", request.slippage_bps, tf_ms
+                )
     else:
         fills = fills_from_price(
             orders,
@@ -103,6 +107,7 @@ def create_run(request: RunRequest) -> ApiResponse[RunResponse]:
             request.fees_bps,
             request.slippage_model,
             request.slippage_bps,
+            tf_ms,
         )
 
     equity_df, positions_df = equity_and_positions(bars_df, fills)
